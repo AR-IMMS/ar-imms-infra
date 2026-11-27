@@ -1,0 +1,9 @@
+/generated/
+/pki/config.json
+*.key
+*.pem
+*.crt
+*.pfx
+*.p12
+*.pass
+*.password

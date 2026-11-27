@@ -1,0 +1,107 @@
+# Local deployment uses fresh Compose-managed volumes.
+services:
+  fleet-manager:
+    image: ar-imms-local/fleet-manager:slice02
+    build:
+      context: ${FLEET_BUILD_CONTEXT:?Set FLEET_BUILD_CONTEXT}
+      dockerfile: Dockerfile
+    ports:
+    - 127.0.0.1:${FLEET_HTTP_HOST_PORT:-28081}:18081
+    - 127.0.0.1:${FLEET_OPAMP_HOST_PORT:-28082}:18082
+    volumes:
+    - type: bind
+      source: ${PKI_DIR:?Set PKI_DIR}/fleet/server.crt
+      target: /run/fleet/tls/server.crt
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${PKI_DIR:?Set PKI_DIR}/fleet/server.key
+      target: /run/fleet/tls/server.key
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${PKI_DIR:?Set PKI_DIR}/ca/client/root.crt
+      target: /run/fleet/tls/client-ca.crt
+      read_only: true
+      bind:
+        create_host_path: false
+  core-backend:
+    image: ar-imms-local/core-backend:slice02
+    build:
+      context: ${CORE_BUILD_CONTEXT:?Set CORE_BUILD_CONTEXT}
+      dockerfile: Dockerfile
+    ports:
+    - 127.0.0.1:${CORE_API_HOST_PORT:-18080}:8080
+    volumes:
+    - type: bind
+      source: ${PKI_DIR:?Set PKI_DIR}/core/client.crt
+      target: /run/fleet/tls/core-client.crt
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${PKI_DIR:?Set PKI_DIR}/core/client.key
+      target: /run/fleet/tls/core-client.key
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${PKI_DIR:?Set PKI_DIR}/ca/fleet/root.crt
+      target: /run/fleet/tls/fleet-ca.crt
+      read_only: true
+      bind:
+        create_host_path: false
+    environment:
+      FLEET_CA_CERTIFICATE_FILE: /run/fleet/tls/fleet-ca.crt
+  otlp-ingress:
+    image: ar-imms-local/otlp-ingress:slice02
+    build:
+      context: ${TELEMETRY_BUILD_CONTEXT:?Set TELEMETRY_BUILD_CONTEXT}
+      dockerfile: infra/observability/otlp-ingress/Dockerfile
+    ports:
+    - 127.0.0.1:${OTLP_TLS_HOST_PORT:-14319}:4317
+    volumes:
+    - type: bind
+      source: ${PKI_DIR:?Set PKI_DIR}/ingress/server.crt
+      target: /run/otlp-ingress/server.crt
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${PKI_DIR:?Set PKI_DIR}/ingress/server.key
+      target: /run/otlp-ingress/server.key
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${PKI_DIR:?Set PKI_DIR}/ingress/client.crt
+      target: /run/otlp-ingress/fleet-client.crt
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${PKI_DIR:?Set PKI_DIR}/ingress/client.key
+      target: /run/otlp-ingress/fleet-client.key
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${PKI_DIR:?Set PKI_DIR}/ca/fleet/root.crt
+      target: /run/otlp-ingress/fleet-ca.crt
+      read_only: true
+      bind:
+        create_host_path: false
+    environment:
+      OTLP_INGRESS_FLEET_CA_FILE: /run/otlp-ingress/fleet-ca.crt
+  mongodb:
+    ports:
+    - 127.0.0.1:${MONGODB_HOST_PORT:-27017}:27017
+  otel-gateway:
+    ports:
+    - 127.0.0.1:${GATEWAY_HEALTH_PORT:-14133}:13133
+  grafana:
+    ports:
+    - 127.0.0.1:${GRAFANA_PORT:-13000}:3000
+  prometheus:

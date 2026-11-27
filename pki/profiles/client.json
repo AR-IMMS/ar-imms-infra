@@ -1,0 +1,6 @@
+{
+  "subject": {{ toJson .Subject }},
+  "keyUsage": ["digitalSignature"],
+  "extKeyUsage": ["clientAuth"],
+  "basicConstraints": {"isCA": false}
+}

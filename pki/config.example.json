@@ -1,0 +1,11 @@
+{
+  "rootValidityHours": 87600,
+  "leafValidityHours": 2160,
+  "renewalWarningHours": 720,
+  "identities": {
+    "fleetServer": {"commonName": "fleet-manager", "sans": ["fleet-manager", "localhost", "127.0.0.1"]},
+    "ingressServer": {"commonName": "otlp-ingress", "sans": ["otlp-ingress", "localhost", "127.0.0.1"]},
+    "coreClient": {"commonName": "core-backend-local", "sans": []},
+    "ingressClient": {"commonName": "ar-imms-otlp-ingress-uat", "sans": []}
+  }
+}

@@ -1,0 +1,129 @@
+name: ar-imms
+services:
+  mongodb:
+    image: ${MONGO_IMAGE:?Set MONGO_IMAGE}
+    restart: unless-stopped
+    command: [mongod, --replSet, rs0, --bind_ip_all]
+    volumes:
+      - mongodb-data:/data/db
+      - mongodb-config-data:/data/configdb
+    networks: [application]
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - >-
+          try { rs.status(); }
+          catch (error) {
+            try { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'localhost:27017'}]}); }
+            catch (initError) {}
+          }
+          quit(db.hello().isWritablePrimary ? 0 : 1);
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+  fleet-manager:
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    env_file: [./env/fleet.env]
+    environment:
+      FLEET_MONGODB_URI: mongodb://mongodb:27017/?directConnection=true
+      FLEET_MONGODB_DATABASE: ${FLEET_MONGODB_DATABASE:-ar_imms_fleet}
+      FLEET_HTTP_LISTEN_ADDRESS: 0.0.0.0:18081
+      FLEET_HTTP_TLS_CERT_FILE: /run/fleet/tls/server.crt
+      FLEET_HTTP_TLS_KEY_FILE: /run/fleet/tls/server.key
+      FLEET_HTTP_CLIENT_CA_FILE: /run/fleet/tls/client-ca.crt
+      FLEET_ENROLLMENT_ENABLED: "true"
+      FLEET_ENROLLMENT_CORE_CLIENT_CN: ${CORE_CLIENT_CN:-core-backend-local}
+      FLEET_OTLP_INGRESS_CLIENT_CN: ${INGRESS_CLIENT_CN:-ar-imms-otlp-ingress-uat}
+      FLEET_ENROLLMENT_OPAMP_ENDPOINT: ${FLEET_OPAMP_ENDPOINT:?Set FLEET_OPAMP_ENDPOINT}
+      OPAMP_ENABLED: "true"
+      OPAMP_LISTEN_ADDRESS: 0.0.0.0:18082
+      OPAMP_TLS_CERT_FILE: /run/fleet/tls/server.crt
+      OPAMP_TLS_KEY_FILE: /run/fleet/tls/server.key
+    depends_on:
+      mongodb: {condition: service_healthy}
+    networks: [application]
+  core-backend:
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    env_file: [./env/core.env]
+    environment:
+      NODE_ENV: production
+      APP_PORT: "8080"
+      MONGODB_URI: mongodb://mongodb:27017/?directConnection=true
+      MONGODB_DB_NAME: ${MONGODB_DB_NAME:-ar_imms_core}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ""
+      FLEET_MANAGER_BASE_URL: ${FLEET_MANAGER_BASE_URL:-https://fleet-manager:18081/internal/v1/}
+      FLEET_CLIENT_CERTIFICATE_FILE: /run/fleet/tls/core-client.crt
+      FLEET_CLIENT_KEY_FILE: /run/fleet/tls/core-client.key
+    depends_on:
+      mongodb: {condition: service_healthy}
+      fleet-manager: {condition: service_started}
+    networks: [application]
+  otel-gateway:
+    image: ${OTEL_GATEWAY_IMAGE:?Set OTEL_GATEWAY_IMAGE}
+    command: [--config=/etc/otelcol-contrib/config.yaml]
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ../configs/observability/otel-gateway/gateway-config.yaml
+        target: /etc/otelcol-contrib/config.yaml
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [observability]
+  otlp-ingress:
+    restart: unless-stopped
+    environment:
+      OTLP_INGRESS_LISTEN: ":4317"
+      OTLP_INGRESS_TLS_CERT_FILE: /run/otlp-ingress/server.crt
+      OTLP_INGRESS_TLS_KEY_FILE: /run/otlp-ingress/server.key
+      OTLP_INGRESS_FLEET_ORIGIN: ${OTLP_INGRESS_FLEET_ORIGIN:-https://fleet-manager:18081}
+      OTLP_INGRESS_FLEET_CLIENT_CERT_FILE: /run/otlp-ingress/fleet-client.crt
+      OTLP_INGRESS_FLEET_CLIENT_KEY_FILE: /run/otlp-ingress/fleet-client.key
+      OTLP_INGRESS_GATEWAY_ORIGIN: http://otel-gateway:4318
+    depends_on: [otel-gateway, fleet-manager]
+    networks: [application, observability]
+  prometheus:
+    image: ${PROMETHEUS_IMAGE:?Set PROMETHEUS_IMAGE}
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ../configs/observability/prometheus/prometheus.yml
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind: {create_host_path: false}
+      - prometheus-data:/prometheus
+    networks: [observability]
+  grafana:
+    image: ${GRAFANA_IMAGE:?Set GRAFANA_IMAGE}
+    restart: unless-stopped
+    depends_on: [prometheus]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - type: bind
+        source: ../configs/observability/grafana/provisioning
+        target: /etc/grafana/provisioning
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [observability]
+networks:
+  application: {}
+  observability: {}
+volumes:
+  mongodb-data: {}
+  mongodb-config-data: {}
+  prometheus-data: {}
+  grafana-data: {}
