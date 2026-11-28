@@ -1,0 +1,5 @@
+# Request identity signing for outbound SDK invocations.
+# Restate v1.8 configuration schema.
+
+[worker.invoker]
+request-identity-private-key-pem-file = "/run/restate/signing-key.pem"

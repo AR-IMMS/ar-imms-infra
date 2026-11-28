@@ -1,27 +1,86 @@
 extensions:
   health_check:
     endpoint: 0.0.0.0:13133
+
 receivers:
-  otlp:
+  otlp/managed:
     protocols:
       http:
         endpoint: 0.0.0.0:4318
+
+  otlp/platform:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4327
+      http:
+        endpoint: 0.0.0.0:4328
+
 processors:
   memory_limiter:
     check_interval: 5s
     limit_mib: 512
     spike_limit_mib: 128
+
+  resource/managed:
+    attributes:
+      - key: arimms.observability.scope
+        value: managed
+        action: upsert
+
+  resource/platform:
+    attributes:
+      - key: arimms.observability.scope
+        value: platform
+        action: upsert
+
+      - key: arimms.system.id
+        value: ar-imms
+        action: upsert
+
   batch:
     timeout: 5s
+
 exporters:
   prometheus:
     endpoint: 0.0.0.0:8889
     resource_to_telemetry_conversion:
       enabled: true
+
+  otlp_http/tempo:
+    endpoint: http://tempo:4318
+
 service:
   extensions: [health_check]
+
   pipelines:
-    metrics:
-      receivers: [otlp]
-      processors: [memory_limiter, batch]
+    metrics/managed:
+      receivers: [otlp/managed]
+      processors:
+        - memory_limiter
+        - resource/managed
+        - batch
       exporters: [prometheus]
+
+    metrics/platform:
+      receivers: [otlp/platform]
+      processors:
+        - memory_limiter
+        - resource/platform
+        - batch
+      exporters: [prometheus]
+
+    traces/managed:
+      receivers: [otlp/managed]
+      processors:
+        - memory_limiter
+        - resource/managed
+        - batch
+      exporters: [otlp_http/tempo]
+
+    traces/platform:
+      receivers: [otlp/platform]
+      processors:
+        - memory_limiter
+        - resource/platform
+        - batch
+      exporters: [otlp_http/tempo]

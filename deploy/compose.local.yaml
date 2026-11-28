@@ -27,6 +27,7 @@ services:
       read_only: true
       bind:
         create_host_path: false
+
   core-backend:
     image: ar-imms-local/core-backend:slice02
     build:
@@ -55,6 +56,7 @@ services:
         create_host_path: false
     environment:
       FLEET_CA_CERTIFICATE_FILE: /run/fleet/tls/fleet-ca.crt
+
   otlp-ingress:
     image: ar-imms-local/otlp-ingress:slice02
     build:
@@ -95,13 +97,22 @@ services:
         create_host_path: false
     environment:
       OTLP_INGRESS_FLEET_CA_FILE: /run/otlp-ingress/fleet-ca.crt
+
   mongodb:
     ports:
     - 127.0.0.1:${MONGODB_HOST_PORT:-27017}:27017
+
   otel-gateway:
     ports:
     - 127.0.0.1:${GATEWAY_HEALTH_PORT:-14133}:13133
+
   grafana:
     ports:
     - 127.0.0.1:${GRAFANA_PORT:-13000}:3000
+
   prometheus:
+
+  restate:
+    ports:
+    - 127.0.0.1:${RESTATE_INGRESS_HOST_PORT:-8080}:8080
+    - 127.0.0.1:${RESTATE_ADMIN_HOST_PORT:-9070}:9070

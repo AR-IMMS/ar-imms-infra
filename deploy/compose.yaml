@@ -45,9 +45,14 @@ services:
       OPAMP_LISTEN_ADDRESS: 0.0.0.0:18082
       OPAMP_TLS_CERT_FILE: /run/fleet/tls/server.crt
       OPAMP_TLS_KEY_FILE: /run/fleet/tls/server.key
+      RESTATE_HOST_ENABLED: "true"
+      RESTATE_HOST_ADDRESS: 0.0.0.0
+      RESTATE_HOST_PORT: "9081"
+      RESTATE_ALLOW_UNSIGNED_REQUESTS: "false"
+      RESTATE_SHUTDOWN_TIMEOUT: 5s
     depends_on:
       mongodb: {condition: service_healthy}
-    networks: [application]
+    networks: [application, platform-telemetry]
   core-backend:
     restart: unless-stopped
     init: true
@@ -58,14 +63,39 @@ services:
       APP_PORT: "8080"
       MONGODB_URI: mongodb://mongodb:27017/?directConnection=true
       MONGODB_DB_NAME: ${MONGODB_DB_NAME:-ar_imms_core}
-      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ""
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-gateway:4328/v1/traces
       FLEET_MANAGER_BASE_URL: ${FLEET_MANAGER_BASE_URL:-https://fleet-manager:18081/internal/v1/}
       FLEET_CLIENT_CERTIFICATE_FILE: /run/fleet/tls/core-client.crt
       FLEET_CLIENT_KEY_FILE: /run/fleet/tls/core-client.key
+      RESTATE_INGRESS_URL: http://restate:8080
+      RESTATE_HOST_ENABLED: "false"
     depends_on:
       mongodb: {condition: service_healthy}
       fleet-manager: {condition: service_started}
-    networks: [application]
+    networks: [application, platform-telemetry]
+  restate:
+    image: docker.restate.dev/restatedev/restate:1.8.1-hotfix.3
+    restart: unless-stopped
+    environment:
+      RESTATE_NODE_NAME: ${RESTATE_NODE_NAME:-ar-imms-restate-01}
+      RESTATE_CONFIG: /etc/restate/restate.toml
+      RESTATE_TRACING_ENDPOINT: http://otel-gateway:4327
+      OTEL_SERVICE_NAME: restate
+    volumes:
+      - restate-data:/restate-data
+      - type: bind
+        source: ../configs/restate/restate.toml
+        target: /etc/restate/restate.toml
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${RESTATE_SIGNING_KEY_FILE:?Set RESTATE_SIGNING_KEY_FILE}
+        target: /run/restate/signing-key.pem
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [application, platform-telemetry]
   otel-gateway:
     image: ${OTEL_GATEWAY_IMAGE:?Set OTEL_GATEWAY_IMAGE}
     command: [--config=/etc/otelcol-contrib/config.yaml]
@@ -76,7 +106,7 @@ services:
         target: /etc/otelcol-contrib/config.yaml
         read_only: true
         bind: {create_host_path: false}
-    networks: [observability]
+    networks: [observability, platform-telemetry]
   otlp-ingress:
     restart: unless-stopped
     environment:
@@ -107,7 +137,7 @@ services:
   grafana:
     image: ${GRAFANA_IMAGE:?Set GRAFANA_IMAGE}
     restart: unless-stopped
-    depends_on: [prometheus]
+    depends_on: [prometheus, tempo]
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
@@ -119,11 +149,31 @@ services:
         read_only: true
         bind: {create_host_path: false}
     networks: [observability]
+  tempo:
+    image: ${TEMPO_IMAGE:?Set TEMPO_IMAGE}
+    command:
+      - -target=all
+      - -config.file=/etc/tempo/tempo.yaml
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ../configs/observability/tempo/tempo.yaml
+        target: /etc/tempo/tempo.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - tempo-data:/var/tempo
+    networks: [observability]
 networks:
   application: {}
   observability: {}
+  platform-telemetry:
+    internal: true
 volumes:
   mongodb-data: {}
+  restate-data: {}
+  tempo-data: {}
   mongodb-config-data: {}
   prometheus-data: {}
   grafana-data: {}
+
