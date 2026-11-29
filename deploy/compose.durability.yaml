@@ -1,0 +1,67 @@
+# Test-only overlay. Requires Docker Compose >= 2.24.4 for !override.
+# Always use project ar-imms-durability; never combine with the normal project.
+name: ar-imms-durability
+services:
+  mongodb:
+    ports: !override ["127.0.0.1:37017:27017"]
+  fleet-manager:
+    image: ar-imms-local/fleet-manager:durability
+    env_file: !override [./env/fleet.durability.env]
+    environment:
+      FLEET_MONGODB_URI: mongodb://mongodb:27017/?directConnection=true
+      FLEET_MONGODB_DATABASE: ar_imms_fleet_durability_test
+      FLEET_ENROLLMENT_OPAMP_ENDPOINT: wss://127.0.0.1:38082/v1/opamp
+      RESTATE_HOST_ENABLED: "true"
+      RESTATE_HOST_ADDRESS: 0.0.0.0
+      RESTATE_HOST_PORT: "9081"
+      RESTATE_IDENTITY_KEYS: ${DURABILITY_RESTATE_IDENTITY_KEYS:-}
+      RESTATE_ALLOW_UNSIGNED_REQUESTS: "false"
+    ports: !override
+      - "127.0.0.1:38081:18081"
+      - "127.0.0.1:38082:18082"
+  core-backend:
+    image: ar-imms-local/core-backend:durability
+    env_file: !override [./env/core.durability.env]
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/?directConnection=true
+      FLEET_MANAGER_BASE_URL: https://fleet-manager:18081/internal/v1/
+      RESTATE_INGRESS_URL: http://restate:8080
+      MONGODB_DB_NAME: ar_imms_core_durability_test
+      RESTATE_HOST_ENABLED: "false"
+      OTEL_SERVICE_NAME: core-backend-durability
+    ports: !override ["127.0.0.1:38080:8080"]
+  restate:
+    environment:
+      RESTATE_NODE_NAME: ar-imms-durability-01
+      OTEL_SERVICE_NAME: restate-durability
+    volumes:
+      - type: bind
+        source: ${DURABILITY_SIGNING_KEY_FILE:?Set DURABILITY_SIGNING_KEY_FILE}
+        target: /run/restate/signing-key.pem
+        read_only: true
+        bind:
+          create_host_path: false
+    ports: !override
+      - "127.0.0.1:38000:8080"
+      - "127.0.0.1:39070:9070"
+  fleet-durability-caller:
+    image: ar-imms-local/core-durability-caller:ta1
+    build:
+      context: ${CORE_BUILD_CONTEXT:?Set CORE_BUILD_CONTEXT}
+      dockerfile: test/integration/fleet-durability/Dockerfile
+    init: true
+    restart: "no"
+    environment:
+      DURABILITY_TEST_ENABLED: "true"
+      RESTATE_IDENTITY_KEYS: ${DURABILITY_RESTATE_IDENTITY_KEYS:-}
+    networks: [application]
+  otlp-ingress:
+    image: ar-imms-local/otlp-ingress:durability
+    environment:
+      OTLP_INGRESS_FLEET_ORIGIN: https://fleet-manager:18081
+      OTLP_INGRESS_GATEWAY_ORIGIN: http://otel-gateway:4318
+    ports: !override ["127.0.0.1:34319:4317"]
+  otel-gateway:
+    ports: !override ["127.0.0.1:34133:13133"]
+  grafana:
+    ports: !override ["127.0.0.1:33000:3000"]
