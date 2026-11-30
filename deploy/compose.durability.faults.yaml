@@ -1,0 +1,10 @@
+# Append ONLY after compose.durability.yaml with -p ar-imms-durability.
+# Dedicated build tag is rejected at startup for non-test DB configuration.
+services:
+  fleet-manager:
+    image: ar-imms-local/fleet-manager:durability-faults
+    build:
+      context: ${FLEET_BUILD_CONTEXT:?Set FLEET_BUILD_CONTEXT}
+      dockerfile: tests/durability/Dockerfile
+    environment:
+      FM11_FAULTS_ENABLED: "true"
