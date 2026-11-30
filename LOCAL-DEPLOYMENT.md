@@ -1,64 +1,58 @@
-# Clean local deployment — Slice 02
+# Normal infrastructure bootstrap (E02)
 
-Run PowerShell 7 from `ar-imms-infra`. This deploys a fresh seven-service stack with Compose-managed networks and four new named volumes. No data is imported. Production and Linux are not covered.
+## Workspace and ownership
 
-## Prepare
-
-Keep the provisioned `generated/pki-three` PKI. Merge this package into the repository. Delete the obsolete migration runbook and temporary integration overrides if previously added (not required by this deployment).
-
-```powershell
-Copy-Item .\deploy\.env.example .\deploy\.env
-Copy-Item ..\core-backend\.env.local .\deploy\env\core.env
-Copy-Item ..\core-backend\.temp\fleet-mtls\fleet.env .\deploy\env\fleet.env
+```
+projects/
+  ar-imms-infra/          # only deployment owner
+  core-backend/
+  fleet-manager/
+  telemetry-agent/
 ```
 
-The latter two copies are optional shortcuts to valid application settings, not data migration. Alternatively populate the example files with valid fresh secrets using the application configuration contracts. Do not leave required keys blank. Check local files for duplicate Compose-owned settings and obsolete inline TLS credentials; preserve correct PEM formatting. Set a strong fresh `GRAFANA_ADMIN_PASSWORD` in `deploy/.env`. Do not paste secrets or commit actual env files. Verify `generated/` is ignored by Git, and protect secret files with host ACLs.
+Consumer repositories use the same `shared/infra` submodule path. `infra/` is already occupied by the Agent's observability build context. Copy the three canonical files from `templates/consumer/` into each consumer's `scripts/` (or apply the supplied consumer patch). Commit and push the canonical Infra revision first. Run `scripts/setup-infra.ps1` or `scripts/setup-infra.sh` from a consumer. The remote is `https://github.com/AR-IMMS/ar-imms-infra.git`; confirm that this is the published repository before first setup. Review and commit `.gitmodules` and the gitlink yourself. Setup never pulls a newer pin implicitly. A conflicting existing path or revision stops setup. The standalone canonical checkout and submodule revision must match.
+
+Run the canonical bootstrap, then optionally `scripts/setup-infra.ps1 --configure-local` from a consumer. Local projection supplies Core IAM key pair, CSRF, MongoDB address/name, browser origins; Fleet receives escrow encryption key and MongoDB address/name. It preserves developer settings and rejects a conflicting nonempty managed value. It is not a full native orchestration profile: Fleet uses process environment (configure your IDE or shell to load `.env.local`), Core reads `.env.local`, and Agent uses native CLI-managed state. Do not run duplicate native application instances against the same normal deployment. Docker is the integration target. Do not copy private keys into Agent or frontend. Exclude `shared/infra/` from all consumer Docker build contexts (`.dockerignore`).
+
+## First run and repeat
+
+1. Confirm clean/trusted checkouts and the normal project name `ar-imms`. Stop conflicting legacy stacks without deleting volumes. Ensure host Docker access and sibling source build contexts exist.
+2. Run `./scripts/bootstrap.sh` or `./scripts/bootstrap.ps1`. For previously provisioned PKI optionally append `--pki-password-file <original-protected-file>` for full CA-key validation. Without it, existing runtime certificates are checked read-only. Use the same password file on every repeat, or store it at `generated/pki-root.pass` with appropriate permissions. Missing original key material with existing volumes fails closed.
+3. Bootstrap merges missing settings from tracked templates, creates IAM RSA pair, independent event/operation keys, recovery and escrow keys, CSRF, initial admin password and Grafana password. It preserves actual existing values, adopts an existing matching IAM pair, and writes ignored files. Existing bootstrap credentials are not automatically rotated. Keep these files private; protect your workspace and back them up securely. The strict single-line dotenv parser accepts JSON-quoted or simple literal values, including escaped PEM newlines; it rejects duplicate entries and dollar interpolation. Reconcile unsupported legacy formatting locally, never paste secrets into support logs.
+4. Reuse or provision the three-CA PKI and Ed25519 signing identity. Existing PKI is validated using the original password when available; otherwise runtime-only validation checks chains, validity, SANs, EKUs and leaf key pairs. CA private keys and Windows ACLs are not checked in runtime-only mode. No automatic renewal or rotation. Restate public identity comes from the real normal server startup logs, not a guessed encoding. Existing mismatched identities stop startup.
+5. Validate Compose and start dependencies. Build Core, Fleet and ingress. Execute actual Core migration and seed commands (existing admin is preserved). Start applications and discover/register the five expected Restate definitions. Dry-run discovery may use `force:true` only with `dry_run:true`; actual registration never forces replacement. Partial or incompatible existing registrations stop; inspect Restate Admin and plan explicit upgrade. Before running bootstrap against existing applications, quiesce user/Agent operations and ensure no incompatible in-flight workflows; this local script does not implement a production rolling upgrade.
+6. Verify Core and TLS Fleet readiness, Gateway, Grafana, Mongo primary, service inventory and Restate visibility. `READY` means those checks passed, not that native Agent telemetry or the full business durability suite passed.
+
+### Runtime files
+
+- `deploy/.env`: ports, build contexts, deployment settings, CSRF/Grafana secrets.
+- `deploy/env/core.env`: Core IAM keys, initial admin configuration and event/operation keys.
+- `deploy/env/fleet.env`: Fleet escrow key and matching event key.
+- `generated/iam`, `generated/restate`, `generated/pki-three`: protected key/certificate material.
+
+Never commit any of these. Do not use env dumps or Compose config without `--quiet` in shared logs. Windows ACLs must permit Docker Desktop to read mounted runtime certificates; do not grant broad access or run services as root as a workaround. Keep all existing database and Restate volumes. A stale bootstrap lock at `generated/.bootstrap.lock` may be removed only after confirming no bootstrap is running.
+
+## Normal Compose commands
+
+From `deploy/`:
 
 ```powershell
-git check-ignore -v deploy/.env deploy/env/core.env deploy/env/fleet.env generated/pki-three/ca/client/root.key
-git ls-files -- deploy/.env deploy/env/core.env deploy/env/fleet.env generated/
+$dc = @('--env-file','.env','-p','ar-imms','-f','compose.yaml','-f','compose.local.yaml','-f','compose.bootstrap.yaml')
+docker compose @dc ps
+docker compose @dc stop
 ```
 
-The latter must print nothing. Review Docker build contexts and dockerignore rules so local secret files are not inadvertently copied into build stages.
+Restart using bootstrap. Never use `down -v`, global prune, or mix durability/production overlays into this command. Existing durability instructions remain separate. This automation is local-only; production requires its own deployment-specific secret and certificate management.
 
-## Preflight
+## Verification and frontend handoff
 
 ```powershell
-Set-Location .\deploy
-docker compose -f compose.yaml -f compose.local.yaml config --quiet
-docker compose -f compose.yaml -f compose.local.yaml config --services
-docker compose -f compose.yaml -f compose.local.yaml pull mongodb otel-gateway prometheus grafana
-docker compose -f compose.yaml -f compose.local.yaml build core-backend fleet-manager otlp-ingress
+python -m unittest discover -s tests/bootstrap -v
+.\scripts\bootstrap.ps1
+.\scripts\bootstrap.ps1
+.\scripts\bootstrap.ps1 --verify-only --frontend-smoke
 ```
 
-Third-party digest references were supplied by the local inventory and have not been verified against registry manifests. If a pull fails, inspect the existing image `RepoDigests` and replace with a valid immutable registry reference; do not silently upgrade. Stop on any failure.
+On Ubuntu use `python3` and `./scripts/bootstrap.sh` with the same flags. The first and repeated runs must both succeed with original secrets and volumes; compare private-file hashes locally without publishing them. For a fresh initial admin, retrieve the credential securely from `deploy/env/core.env` and complete required password change via Core before authenticated smoke. `--frontend-smoke` prompts for an existing admin and validates the authenticated installation/binding list response envelope; no enrollment/unlink mutation is performed. Frontend gets Core API base URL and the checked-in Core `api/v1/agent-enrollment.yaml` contract. The public unlink mutation remains disabled in normal preview. Never expose Restate ingress/Admin or internal Fleet mTLS to frontend or the public network.
 
-```powershell
-docker compose -f compose.yaml -f compose.local.yaml run --rm --no-deps --entrypoint sh fleet-manager -ec 'test -r /run/fleet/tls/server.crt && test -r /run/fleet/tls/server.key && test -r /run/fleet/tls/client-ca.crt'
-docker compose -f compose.yaml -f compose.local.yaml run --rm --no-deps --entrypoint sh core-backend -ec 'test -r /run/fleet/tls/core-client.crt && test -r /run/fleet/tls/core-client.key && test -r /run/fleet/tls/fleet-ca.crt'
-docker compose -f compose.yaml -f compose.local.yaml run --rm --no-deps --entrypoint sh otlp-ingress -ec 'test -r /run/otlp-ingress/server.crt && test -r /run/otlp-ingress/server.key && test -r /run/otlp-ingress/fleet-client.crt && test -r /run/otlp-ingress/fleet-client.key && test -r /run/otlp-ingress/fleet-ca.crt'
-```
-
-Do not run as root to bypass mount failures.
-
-## Start fresh
-
-Stop the old Agent and legacy application containers first, then infrastructure. These commands do not delete old data.
-
-```powershell
-docker stop core-backend-core-backend-1 ar-imms-observability-otlp-ingress-1 fleet-manager-fleet-manager-1
-docker stop ar-imms-observability-otel-gateway-1 ar-imms-observability-grafana-1 ar-imms-observability-prometheus-1 core-backend-mongodb-1
-```
-
-Verify that the old stack is stopped and no other containers occupy the configured host ports. Check `docker volume ls --filter name=ar-imms_` before first start; pre-existing volumes with the new project names would prevent a clean reset. The four expected new volume names are `ar-imms_mongodb-data`, `ar-imms_mongodb-config-data`, `ar-imms_prometheus-data`, `ar-imms_grafana-data`. If they already exist, inspect their ownership and remove only those explicitly intended for reset, after stopping their consumers. Never use global prune.
-
-```powershell
-docker compose -f compose.yaml -f compose.local.yaml up -d --no-build
-docker compose -f compose.yaml -f compose.local.yaml ps
-```
-
-Verify MongoDB primary, service logs (redact secrets), Fleet TLS health, Gateway health, Core bootstrap requirements, Grafana login and Prometheus targets. Health alone is not mTLS acceptance; run actual business and credential-introspection integration tests next. Re-enroll Agents after Slice 03; old credentials and trust do not carry over to a new database.
-
-## Cleanup after acceptance
-
-Remove legacy stopped containers and their explicitly identified volumes only if no other consumers exist. Remove superseded Compose files and migrated observability configs after auditing references; preserve service Dockerfiles, dockerignore files and independent test harnesses. Do not remove unrelated Docker resources. Production Compose remains out of scope.
+Full D03 native Agent/OTLP flow and FM11-B durability are separate acceptance gates. Python tests verify provisioning, local projection and actual temporary Git submodules; registration tests simulate Admin API responses. Docker, Windows ACLs, live PKI generation and live Restate registration require runtime verification on target machines.
