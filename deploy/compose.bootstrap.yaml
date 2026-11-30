@@ -1,0 +1,12 @@
+# Normal local stack only; never combine with durability or production overlays.
+services:
+  core-backend:
+    environment:
+      RESTATE_HOST_ENABLED: "true"
+      RESTATE_HOST_ADDRESS: 0.0.0.0
+      RESTATE_HOST_PORT: "9080"
+      RESTATE_ALLOW_UNSIGNED_REQUESTS: "false"
+      FLEET_UNLINK_API_ENABLED: "false"
+  fleet-manager:
+    environment:
+      RESTATE_ENROLLMENT_INGRESS_URL: http://restate:8080

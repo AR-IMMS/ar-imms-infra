@@ -7,3 +7,6 @@
 *.p12
 *.pass
 *.password
+
+__pycache__/
+*.pyc
