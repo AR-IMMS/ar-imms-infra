@@ -24,11 +24,17 @@ services:
     env_file: !override [./env/core.durability.env]
     environment:
       MONGODB_URI: mongodb://mongodb:27017/?directConnection=true
+      IAM_BROWSER_ALLOWED_ORIGINS: ${IAM_BROWSER_ALLOWED_ORIGINS:?Set IAM_BROWSER_ALLOWED_ORIGINS}
+      IAM_BROWSER_CSRF_SECRET: ${IAM_BROWSER_CSRF_SECRET:?Set IAM_BROWSER_CSRF_SECRET}
       FLEET_MANAGER_BASE_URL: https://fleet-manager:18081/internal/v1/
       RESTATE_INGRESS_URL: http://restate:8080
       MONGODB_DB_NAME: ar_imms_core_durability_test
-      RESTATE_HOST_ENABLED: "false"
       OTEL_SERVICE_NAME: core-backend-durability
+      RESTATE_HOST_ENABLED: "true"
+      RESTATE_HOST_ADDRESS: 0.0.0.0
+      RESTATE_HOST_PORT: "9080"
+      RESTATE_IDENTITY_KEYS: ${DURABILITY_RESTATE_IDENTITY_KEYS:-}
+      RESTATE_ALLOW_UNSIGNED_REQUESTS: "false"
     ports: !override ["127.0.0.1:38080:8080"]
   restate:
     environment:

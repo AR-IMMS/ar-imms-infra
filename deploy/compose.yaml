@@ -63,6 +63,8 @@ services:
       APP_PORT: "8080"
       MONGODB_URI: mongodb://mongodb:27017/?directConnection=true
       MONGODB_DB_NAME: ${MONGODB_DB_NAME:-ar_imms_core}
+      IAM_BROWSER_ALLOWED_ORIGINS: ${IAM_BROWSER_ALLOWED_ORIGINS:?Set IAM_BROWSER_ALLOWED_ORIGINS}
+      IAM_BROWSER_CSRF_SECRET: ${IAM_BROWSER_CSRF_SECRET:?Set IAM_BROWSER_CSRF_SECRET}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-gateway:4328/v1/traces
       FLEET_MANAGER_BASE_URL: ${FLEET_MANAGER_BASE_URL:-https://fleet-manager:18081/internal/v1/}
       FLEET_CLIENT_CERTIFICATE_FILE: /run/fleet/tls/core-client.crt

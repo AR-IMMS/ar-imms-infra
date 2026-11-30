@@ -1,0 +1,19 @@
+# Only for ar-imms-durability, after compose.durability.yaml.
+# Normal deployments must not enable public unlink before maintenance gate coordination.
+name: ar-imms-durability
+services:
+  fleet-manager:
+    environment:
+      RESTATE_ENROLLMENT_INGRESS_URL: http://restate:8080
+      FLEET_ENROLLMENT_EVENT_KEY: ${FLEET_ENROLLMENT_EVENT_KEY:?Set isolated event key}
+  core-backend:
+    environment:
+      RESTATE_HOST_ENABLED: "true"
+      RESTATE_HOST_ADDRESS: 0.0.0.0
+      RESTATE_HOST_PORT: "9080"
+      RESTATE_INGRESS_URL: http://restate:8080
+      RESTATE_IDENTITY_KEYS: ${DURABILITY_RESTATE_IDENTITY_KEYS:?Set isolated Restate identity}
+      RESTATE_ALLOW_UNSIGNED_REQUESTS: "false"
+      FLEET_ENROLLMENT_EVENT_KEY: ${FLEET_ENROLLMENT_EVENT_KEY:?Set isolated event key}
+      FLEET_OPERATION_SUBMISSION_KEY: ${FLEET_OPERATION_SUBMISSION_KEY:?Set isolated operation key}
+      FLEET_UNLINK_API_ENABLED: "true"
