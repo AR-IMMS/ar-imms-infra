@@ -104,9 +104,9 @@ def start(root, settings, core, fleet):
     restate_identity(root,core,fleet)
     compose(root,'build','core-backend','fleet-manager','otlp-ingress')
     compose(root,'up','-d','fleet-manager')
-    compose(root,'run','--rm','--no-deps','-e','RESTATE_HOST_ENABLED=false','core-backend','env','-u','FLEET_ENROLLMENT_EVENT_KEY','node','dist/app/commands/migrate-mongodb.js')
+    compose(root,'run','--rm','--no-deps','-e','RESTATE_HOST_ENABLED=false','-e','FLEET_UNLINK_API_ENABLED=false','core-backend','env','-u','FLEET_ENROLLMENT_EVENT_KEY','node','dist/app/commands/migrate-mongodb.js')
     # Seed command creates a Core application context; avoid binding the live SDK port.
-    compose(root,'run','--rm','--no-deps','-e','RESTATE_HOST_ENABLED=false','core-backend','env','-u','FLEET_ENROLLMENT_EVENT_KEY','node','dist/modules/iam/scripts/seed-initial-admin.js')
+    compose(root,'run','--rm','--no-deps','-e','RESTATE_HOST_ENABLED=false','-e','FLEET_UNLINK_API_ENABLED=false','core-backend','env','-u','FLEET_ENROLLMENT_EVENT_KEY','node','dist/modules/iam/scripts/seed-initial-admin.js')
     compose(root,'up','-d','--wait','--wait-timeout','180','core-backend','otlp-ingress')
     admin='http://127.0.0.1:'+settings['RESTATE_ADMIN_HOST_PORT']
     register(admin,'http://fleet-manager:9081',{'FleetIdentityLifecycle':False})
