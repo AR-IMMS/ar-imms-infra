@@ -27,6 +27,6 @@ For existing PKI, bootstrap can validate and reuse runtime certificates without 
 | Grafana | http://localhost:13000 |
 | Restate Admin | http://localhost:9070 |
 
-Only Core's human-facing API is intended for frontend use. Local service ports bind to loopback. The normal preview disables unlink mutation pending maintenance coordination. No durability overlay, fault injection or test caller is used.
+Only Core's human-facing API is intended for frontend use. Local service ports bind to loopback. The normal runtime enables the accepted unlink API with signed Restate and authenticated submission. No durability overlay, fault injection or test caller is used.
 
-Tests: `python -m unittest discover -s tests/bootstrap -v`. Runtime acceptance is separate; see the runbook.
+Tests: `python -m unittest discover -s tests/bootstrap -v`. Runtime acceptance, architecture, public API and release limitations are consolidated in [SYSTEM-ACCEPTANCE.md](SYSTEM-ACCEPTANCE.md).
