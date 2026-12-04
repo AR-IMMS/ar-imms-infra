@@ -19,17 +19,17 @@ x-core-env: &core-env
   RESTATE_ALLOW_UNSIGNED_REQUESTS: 'false'
 x-core-tls: &core-tls
   - type: bind
-    source: ${BACKEND_PKI_DIR:?Set absolute BACKEND_PKI_DIR}/core/client.crt
+    source: /opt/ar-imms/pki/core/client.crt
     target: /run/fleet/tls/core-client.crt
     read_only: true
     bind: {create_host_path: false}
   - type: bind
-    source: ${BACKEND_PKI_DIR:?Set absolute BACKEND_PKI_DIR}/core/client.key
+    source: /opt/ar-imms/pki/core/client.key
     target: /run/fleet/tls/core-client.key
     read_only: true
     bind: {create_host_path: false}
   - type: bind
-    source: ${BACKEND_PKI_DIR:?Set absolute BACKEND_PKI_DIR}/ca/fleet/root.crt
+    source: /opt/ar-imms/pki/ca/fleet/root.crt
     target: /run/fleet/tls/fleet-ca.crt
     read_only: true
     bind: {create_host_path: false}
@@ -48,7 +48,7 @@ services:
         read_only: true
         bind: {create_host_path: false}
       - type: bind
-        source: ${RESTATE_SIGNING_KEY_FILE:?Set absolute RESTATE_SIGNING_KEY_FILE}
+        source: /opt/ar-imms/secrets/restate-signing-key.pem
         target: /run/restate/signing-key.pem
         read_only: true
         bind: {create_host_path: false}
@@ -82,17 +82,17 @@ services:
       FLEET_ENROLLMENT_EVENT_KEY: ${FLEET_ENROLLMENT_EVENT_KEY:?Set FLEET_ENROLLMENT_EVENT_KEY}
     volumes:
       - type: bind
-        source: ${BACKEND_PKI_DIR:?Set absolute BACKEND_PKI_DIR}/fleet/server.crt
+        source: /opt/ar-imms/pki/fleet/server.crt
         target: /run/fleet/tls/server.crt
         read_only: true
         bind: {create_host_path: false}
       - type: bind
-        source: ${BACKEND_PKI_DIR:?Set absolute BACKEND_PKI_DIR}/fleet/server.key
+        source: /opt/ar-imms/pki/fleet/server.key
         target: /run/fleet/tls/server.key
         read_only: true
         bind: {create_host_path: false}
       - type: bind
-        source: ${BACKEND_PKI_DIR:?Set absolute BACKEND_PKI_DIR}/ca/client/root.crt
+        source: /opt/ar-imms/pki/ca/client/root.crt
         target: /run/fleet/tls/client-ca.crt
         read_only: true
         bind: {create_host_path: false}
