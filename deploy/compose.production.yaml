@@ -1,0 +1,149 @@
+# Backend-first Coolify deployment. Standalone; do not merge with local Compose.
+x-core-image: &core-image ghcr.io/ar-imms/core-backend@sha256:beb2d71eaa76185215297ff336a75579de5e8d99dc149aa58ccc70178391c0d4
+x-core-env: &core-env
+  NODE_ENV: production
+  APP_PORT: '8080'
+  MONGODB_URI: ${CORE_MONGODB_URI:?Set CORE_MONGODB_URI}
+  MONGODB_DB_NAME: ar_imms_core
+  IAM_BROWSER_ALLOWED_ORIGINS: ${IAM_BROWSER_ALLOWED_ORIGINS:?Set IAM_BROWSER_ALLOWED_ORIGINS}
+  IAM_BROWSER_CSRF_SECRET: ${IAM_BROWSER_CSRF_SECRET:?Set IAM_BROWSER_CSRF_SECRET}
+  IAM_JWT_PRIVATE_KEY: ${IAM_JWT_PRIVATE_KEY:?Set IAM_JWT_PRIVATE_KEY}
+  IAM_JWT_PUBLIC_KEY: ${IAM_JWT_PUBLIC_KEY:?Set IAM_JWT_PUBLIC_KEY}
+  AGENT_ENROLLMENT_RECOVERY_KEY: ${AGENT_ENROLLMENT_RECOVERY_KEY:?Set AGENT_ENROLLMENT_RECOVERY_KEY}
+  FLEET_MANAGER_BASE_URL: https://fleet-manager:18081/internal/v1/
+  FLEET_CA_CERTIFICATE_FILE: /run/fleet/tls/fleet-ca.crt
+  FLEET_CLIENT_CERTIFICATE_FILE: /run/fleet/tls/core-client.crt
+  FLEET_CLIENT_KEY_FILE: /run/fleet/tls/core-client.key
+  RESTATE_INGRESS_URL: http://restate:8080
+  RESTATE_IDENTITY_KEYS: ${RESTATE_IDENTITY_KEYS:?Set RESTATE_IDENTITY_KEYS}
+  RESTATE_ALLOW_UNSIGNED_REQUESTS: 'false'
+x-core-tls: &core-tls
+  - type: bind
+    source: ${BACKEND_PKI_DIR:?Set absolute BACKEND_PKI_DIR}/core/client.crt
+    target: /run/fleet/tls/core-client.crt
+    read_only: true
+    bind: {create_host_path: false}
+  - type: bind
+    source: ${BACKEND_PKI_DIR:?Set absolute BACKEND_PKI_DIR}/core/client.key
+    target: /run/fleet/tls/core-client.key
+    read_only: true
+    bind: {create_host_path: false}
+  - type: bind
+    source: ${BACKEND_PKI_DIR:?Set absolute BACKEND_PKI_DIR}/ca/fleet/root.crt
+    target: /run/fleet/tls/fleet-ca.crt
+    read_only: true
+    bind: {create_host_path: false}
+services:
+  restate:
+    image: docker.restate.dev/restatedev/restate:1.8.1-hotfix.3
+    restart: unless-stopped
+    environment:
+      RESTATE_NODE_NAME: ar-imms-restate-01
+      RESTATE_CONFIG: /etc/restate/restate.toml
+    volumes:
+      - restate-data:/restate-data
+      - type: bind
+        source: ../configs/restate/restate.toml
+        target: /etc/restate/restate.toml
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${RESTATE_SIGNING_KEY_FILE:?Set absolute RESTATE_SIGNING_KEY_FILE}
+        target: /run/restate/signing-key.pem
+        read_only: true
+        bind: {create_host_path: false}
+  fleet-manager:
+    image: ghcr.io/ar-imms/fleet-manager@sha256:61da486ddc17e69190717cb85061d7857b7c186adc575455b6f4420e4e17a45c
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    environment:
+      FLEET_MONGODB_URI: ${FLEET_MONGODB_URI:?Set FLEET_MONGODB_URI}
+      FLEET_MONGODB_DATABASE: ar_imms_fleet
+      FLEET_HTTP_LISTEN_ADDRESS: 0.0.0.0:18081
+      FLEET_HTTP_TLS_CERT_FILE: /run/fleet/tls/server.crt
+      FLEET_HTTP_TLS_KEY_FILE: /run/fleet/tls/server.key
+      FLEET_HTTP_CLIENT_CA_FILE: /run/fleet/tls/client-ca.crt
+      FLEET_ENROLLMENT_ENABLED: 'true'
+      FLEET_ENROLLMENT_ENCRYPTION_KEY: ${FLEET_ENROLLMENT_ENCRYPTION_KEY:?Set FLEET_ENROLLMENT_ENCRYPTION_KEY}
+      FLEET_ENROLLMENT_CORE_CLIENT_CN: ${CORE_CLIENT_CN:-core-backend-local}
+      FLEET_OTLP_INGRESS_CLIENT_CN: ${INGRESS_CLIENT_CN:-ar-imms-otlp-ingress-uat}
+      FLEET_ENROLLMENT_OPAMP_ENDPOINT: ${FLEET_OPAMP_ENDPOINT:?Set planned WSS FLEET_OPAMP_ENDPOINT}
+      OPAMP_ENABLED: 'true'
+      OPAMP_LISTEN_ADDRESS: 0.0.0.0:18082
+      OPAMP_TLS_CERT_FILE: /run/fleet/tls/server.crt
+      OPAMP_TLS_KEY_FILE: /run/fleet/tls/server.key
+      RESTATE_HOST_ENABLED: 'true'
+      RESTATE_HOST_ADDRESS: 0.0.0.0
+      RESTATE_HOST_PORT: '9081'
+      RESTATE_ALLOW_UNSIGNED_REQUESTS: 'false'
+      RESTATE_IDENTITY_KEYS: ${RESTATE_IDENTITY_KEYS:?Set RESTATE_IDENTITY_KEYS}
+      RESTATE_ENROLLMENT_INGRESS_URL: http://restate:8080
+      FLEET_ENROLLMENT_EVENT_KEY: ${FLEET_ENROLLMENT_EVENT_KEY:?Set FLEET_ENROLLMENT_EVENT_KEY}
+    volumes:
+      - type: bind
+        source: ${BACKEND_PKI_DIR:?Set absolute BACKEND_PKI_DIR}/fleet/server.crt
+        target: /run/fleet/tls/server.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${BACKEND_PKI_DIR:?Set absolute BACKEND_PKI_DIR}/fleet/server.key
+        target: /run/fleet/tls/server.key
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${BACKEND_PKI_DIR:?Set absolute BACKEND_PKI_DIR}/ca/client/root.crt
+        target: /run/fleet/tls/client-ca.crt
+        read_only: true
+        bind: {create_host_path: false}
+    depends_on:
+      restate: {condition: service_started}
+  core-init:
+    image: *core-image
+    restart: 'no'
+    environment:
+      <<: *core-env
+      RESTATE_HOST_ENABLED: 'false'
+      FLEET_UNLINK_API_ENABLED: 'false'
+      IAM_BOOTSTRAP_USER_ID: ${IAM_BOOTSTRAP_USER_ID:-00000000-0000-4000-8000-000000000001}
+      IAM_BOOTSTRAP_USERNAME: ${IAM_BOOTSTRAP_USERNAME:-it-admin}
+      IAM_BOOTSTRAP_EMAIL: ${IAM_BOOTSTRAP_EMAIL:?Set IAM_BOOTSTRAP_EMAIL}
+      IAM_BOOTSTRAP_PASSWORD: ${IAM_BOOTSTRAP_PASSWORD:?Set IAM_BOOTSTRAP_PASSWORD}
+    volumes: *core-tls
+    depends_on:
+      fleet-manager: {condition: service_started}
+    # Distroless Core entrypoint is Node, not a shell. Stop on either failure.
+    command:
+      - -e
+      - |
+        const { spawnSync } = require('node:child_process');
+        for (const script of ['dist/app/commands/migrate-mongodb.js', 'dist/modules/iam/scripts/seed-initial-admin.js']) {
+          const result = spawnSync(process.execPath, [script], { stdio: 'inherit' });
+          if (result.error || result.status !== 0) process.exit(1);
+        }
+  core-backend:
+    image: *core-image
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    expose: ['8080']
+    environment:
+      <<: *core-env
+      RESTATE_HOST_ENABLED: 'true'
+      RESTATE_HOST_ADDRESS: 0.0.0.0
+      RESTATE_HOST_PORT: '9080'
+      FLEET_UNLINK_API_ENABLED: 'true'
+      FLEET_OPERATION_SUBMISSION_KEY: ${FLEET_OPERATION_SUBMISSION_KEY:?Set FLEET_OPERATION_SUBMISSION_KEY}
+      FLEET_ENROLLMENT_EVENT_KEY: ${FLEET_ENROLLMENT_EVENT_KEY:?Set FLEET_ENROLLMENT_EVENT_KEY}
+    volumes: *core-tls
+    depends_on:
+      core-init: {condition: service_completed_successfully}
+      fleet-manager: {condition: service_started}
+    healthcheck:
+      test: ['CMD', '/nodejs/bin/node', '-e', "fetch('http://127.0.0.1:8080/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+volumes:
+  restate-data: {}

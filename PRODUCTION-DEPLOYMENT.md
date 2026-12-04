@@ -1,0 +1,60 @@
+# Backend-first deployment (OVH / Coolify)
+
+Use `deploy/compose.production.yaml` **alone** from the infra repository. It pins the verified Core and Fleet images, runs Restate at the existing local version, and uses Atlas rather than a Mongo container. No observability or native Agent deployment is required. Do not run the local bootstrap against this stack.
+
+## 1. Prerequisites (before deploying)
+
+- Configure Coolify/GHCR pull access (`read:packages` for a private package); verify the two pinned images can be pulled on OVH.
+- Permit the VPS egress IP in Atlas Network Access. Use separate SRV URIs and database users for Core and Fleet. URL-encode credentials in the URI. Keep the database names `ar_imms_core` and `ar_imms_fleet`.
+- Provision deployment-specific three-root PKI using `pki/provision.sh --topology three --config <deployment-config> --password-file <protected-file>` (see `pki/config.example.json` and `LOCAL-DEPLOYMENT.md`). Preserve original CA keys and password securely. The Fleet server SAN must include `fleet-manager`; Core client CN must match `CORE_CLIENT_CN`. Copy only runtime certificates/keys and CA certificates to an absolute directory on the VPS, outside the Coolify checkout. Runtime file layout is the same as `deploy/compose.local.yaml`, with `BACKEND_PKI_DIR` pointing to that directory. Ensure the Core/Fleet UID 65532 can read its own mounted key, without making private keys world-readable. Do not mount CA signing keys into application containers.
+- Generate a stable Restate Ed25519 signing PEM (OpenSSL `genpkey -algorithm ED25519`), protect it outside the checkout, and ensure the Restate image user can read it. Never regenerate on redeploy. To obtain the public identity, start a temporary Restate container with the same image, `configs/restate/restate.toml` mounted at `/etc/restate/restate.toml`, the key at `/run/restate/signing-key.pem`, and `RESTATE_CONFIG=/etc/restate/restate.toml`; publish no ports. Read the single `publickeyv1_...` identity from its startup logs, as the local bootstrap does, then remove the temporary container and its anonymous volumes. Use that identity for `RESTATE_IDENTITY_KEYS` in both hosts. Do not use an unsigned mode or a dummy key.
+
+## 2. Coolify configuration
+
+Create a Git-backed Docker Compose resource pointing to the infra repository and the reviewed deployment branch. Set Compose location to `/deploy/compose.production.yaml`; retain repository checkout access to `configs/restate/restate.toml`. Set a domain with HTTPS for **core-backend:8080 only**. Do not expose Fleet HTTP, OpAMP, Restate ingress or Restate Admin. Verify Coolify resolves the relative config mount and preserves the `restate-data` volume between deployments.
+
+Supply these values using Coolify runtime environment settings (not Git). Required values must be nonempty.
+
+| Variable | Value / purpose |
+|---|---|
+| `CORE_MONGODB_URI` | Core Atlas SRV URI |
+| `FLEET_MONGODB_URI` | Fleet Atlas SRV URI |
+| `IAM_BROWSER_ALLOWED_ORIGINS` | Exact comma-separated HTTPS frontend origins; local HTTP localhost origins are supported for development |
+| `IAM_BROWSER_CSRF_SECRET` | Independent random secret, at least 32 characters |
+| `IAM_JWT_PRIVATE_KEY`, `IAM_JWT_PUBLIC_KEY` | Matching RSA PEM pair; preserve PEM newlines using Coolify multiline values |
+| `AGENT_ENROLLMENT_RECOVERY_KEY` | Independent random 32-byte base64 key |
+| `FLEET_ENROLLMENT_ENCRYPTION_KEY` | Independent random 32-byte base64 key |
+| `FLEET_ENROLLMENT_EVENT_KEY` | Random 32-byte hex key, shared by both services |
+| `FLEET_OPERATION_SUBMISSION_KEY` | Different random 32-byte hex key |
+| `RESTATE_IDENTITY_KEYS` | Restate public request-signing identity from step 1 |
+| `RESTATE_SIGNING_KEY_FILE` | Absolute host path to protected PEM |
+| `BACKEND_PKI_DIR` | Absolute host path to runtime PKI tree |
+| `CORE_CLIENT_CN` | Optional, defaults to `core-backend-local`; must match actual cert |
+| `INGRESS_CLIENT_CN` | Optional, defaults to existing ingress client identity; distinct from Core |
+| `FLEET_OPAMP_ENDPOINT` | Planned external `wss://.../v1/opamp` endpoint; not exposed in this phase |
+| `IAM_BOOTSTRAP_EMAIL`, `IAM_BOOTSTRAP_PASSWORD` | Initial administrator email and strong password (minimum 12 characters) |
+| `IAM_BOOTSTRAP_USERNAME`, `IAM_BOOTSTRAP_USER_ID` | Optional defaults from the existing Core env template |
+
+Use `openssl rand -base64 32` or `openssl rand -hex 32` as appropriate, with independent calls. Avoid printing values in support logs. Keep signing/encryption keys across redeploys. SameSite remains the Core default (`lax`); validate browser login/refresh with the actual frontend domain, preferably same-site HTTPS. Do not enable cross-site compatibility without verification.
+
+## 3. Deploy and initialize
+
+Deploy the Compose resource. `core-init` is an intentional one-shot container: it runs the migration command and then the existing idempotent IAM seed using the exact Core release image. It must exit 0 before Core starts. Restate hosts and event/unlink settings are disabled only for this init process. Core's running API has signed Restate enabled. If migration fails, inspect sanitized init logs and correct the cause before retrying. A successful one-shot is not a failed long-running service; check how the installed Coolify version reports it.
+
+After both SDK hosts start, register through the **private** Restate Admin API (`http://restate:9070`) from the same Compose network. For example use a trusted temporary HTTP client container on that network; do not publish the admin port. Follow the existing `scripts/lib/deployment.py::register` contract:
+
+| Deployment URI | Expected services (public flag) |
+|---|---|
+| `http://fleet-manager:9081` | `FleetIdentityLifecycle` (false) |
+| `http://core-backend:9080` | `FleetEnrollmentEvents` (false), `AgentUnlinkWorkflow` (false), `FleetEnrollmentEventIngress` (true), `FleetOperationSubmission` (true) |
+
+For each URI, POST `/deployments` with `{"uri":"<URI>","dry_run":true,"force":true}` and verify service names and visibility. Check `/services/<name>` before registering. If all are missing, POST `/deployments` with `{"uri":"<URI>"}` only. If all exist, verify URI and handler sets match; if partial or incompatible, stop and reconcile explicitly. Never force actual registration or remove existing Restate data. Public service flags refer to Restate's internal ingress, not internet exposure.
+
+## 4. Acceptance before frontend handoff
+
+- Core `/health/live` and `/health/ready` through HTTPS; Fleet `/health/ready` internally with the Fleet CA. Confirm migrations and seed completed and Atlas runtime access succeeds.
+- Verify all five Restate definitions, actual service URIs and visibility; exercise a safe orchestration smoke test before declaring orchestration ready.
+- Check `/api/docs`, `/api/v1/auth/login`, mandatory initial password change, authorized API reads, browser CORS/login/refresh against the real frontend origin. Deliver the initial credential securely.
+- Verify no private service port is publicly reachable. Back up Restate state and deployment-specific key material. Enrollment/OpAMP access from remote agents, OTLP ingress and observability remain deferred; do not issue real enrollment invitations until the advertised endpoint is reachable and validated.
+
+No production rollout has been executed by this patch. Coolify UI behavior, host file permissions, Atlas connectivity, and runtime registration are deployment acceptance checks. Do not use `down -v` or global prune.
