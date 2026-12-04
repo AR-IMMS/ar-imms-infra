@@ -43,7 +43,7 @@ services:
     volumes:
       - restate-data:/restate-data
       - type: bind
-        source: ../configs/restate/restate.toml
+        source: /opt/ar-imms/configs/restate/restate.toml
         target: /etc/restate/restate.toml
         read_only: true
         bind: {create_host_path: false}
