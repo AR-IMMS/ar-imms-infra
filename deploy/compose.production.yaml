@@ -119,9 +119,29 @@ services:
       - -e
       - |
         const { spawnSync } = require('node:child_process');
-        for (const script of ['dist/app/commands/migrate-mongodb.js', 'dist/modules/iam/scripts/seed-initial-admin.js']) {
-          const result = spawnSync(process.execPath, [script], { stdio: 'inherit' });
-          if (result.error || result.status !== 0) process.exit(1);
+
+        const env = { ...process.env };
+        delete env.FLEET_ENROLLMENT_EVENT_KEY;
+        delete env.FLEET_OPERATION_SUBMISSION_KEY;
+
+        env.RESTATE_HOST_ENABLED = 'false';
+        env.FLEET_UNLINK_API_ENABLED = 'false';
+
+        for (const script of [
+          'dist/app/commands/migrate-mongodb.js',
+          'dist/modules/iam/scripts/seed-initial-admin.js'
+        ]) {
+          console.log('[core-init] Running:', script);
+
+          const result = spawnSync(process.execPath, [script], {
+            stdio: 'inherit',
+            env
+          });
+
+          if (result.error || result.status !== 0) {
+            console.error('[core-init] Failed:', script);
+            process.exit(1);
+          }
         }
   core-backend:
     image: *core-image
