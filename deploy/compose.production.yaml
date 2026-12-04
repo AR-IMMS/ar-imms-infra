@@ -109,6 +109,8 @@ services:
       IAM_BOOTSTRAP_USERNAME: ${IAM_BOOTSTRAP_USERNAME:-it-admin}
       IAM_BOOTSTRAP_EMAIL: ${IAM_BOOTSTRAP_EMAIL:?Set IAM_BOOTSTRAP_EMAIL}
       IAM_BOOTSTRAP_PASSWORD: ${IAM_BOOTSTRAP_PASSWORD:?Set IAM_BOOTSTRAP_PASSWORD}
+      FLEET_ENROLLMENT_EVENT_KEY: ''
+      FLEET_OPERATION_SUBMISSION_KEY: ''
     volumes: *core-tls
     depends_on:
       fleet-manager: {condition: service_started}
