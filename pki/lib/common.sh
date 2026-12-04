@@ -5,7 +5,7 @@ check_tools() {
     local version
     require_tool jq; require_tool openssl
     version=$(openssl version)
-    [[ $version == 'OpenSSL [34].'* ]] || fail 'OpenSSL 3.x or 4.x required'
+    [[ $version == 'OpenSSL '[34].* ]] || fail 'OpenSSL 3.x or 4.x required'
     if [[ ${1:-} == provision ]]; then
         require_tool step
         version=$(step version)
