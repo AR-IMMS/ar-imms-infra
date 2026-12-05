@@ -2,6 +2,10 @@ name: Deploy production
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - deploy/compose.production.yaml
 
 permissions:
   contents: read
