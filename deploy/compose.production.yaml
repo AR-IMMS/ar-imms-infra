@@ -159,6 +159,18 @@ services:
       FLEET_UNLINK_API_ENABLED: 'true'
       FLEET_OPERATION_SUBMISSION_KEY: ${FLEET_OPERATION_SUBMISSION_KEY:?Set FLEET_OPERATION_SUBMISSION_KEY}
       FLEET_ENROLLMENT_EVENT_KEY: ${FLEET_ENROLLMENT_EVENT_KEY:?Set FLEET_ENROLLMENT_EVENT_KEY}
+      # Email delivery
+      MAIL_DRIVER: ${MAIL_DRIVER:-disabled}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_SMTP_HOST: ${MAIL_SMTP_HOST:-}
+      MAIL_SMTP_PORT: ${MAIL_SMTP_PORT:-587}
+      MAIL_SMTP_SECURE: ${MAIL_SMTP_SECURE:-false}
+      MAIL_SMTP_USER: ${MAIL_SMTP_USER:-}
+      MAIL_SMTP_PASSWORD: ${MAIL_SMTP_PASSWORD:-}
+
+      # IAM account setup
+      IAM_ACCOUNT_SETUP_URL: ${IAM_ACCOUNT_SETUP_URL:?Required}
+      IAM_SETUP_TOKEN_ENCRYPTION_KEY: ${IAM_SETUP_TOKEN_ENCRYPTION_KEY:?Required}
     volumes: *core-tls
     depends_on:
       core-init: {condition: service_completed_successfully}
