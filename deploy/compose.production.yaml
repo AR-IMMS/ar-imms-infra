@@ -1,5 +1,5 @@
 # Backend-first Coolify deployment. Standalone; do not merge with local Compose.
-x-core-image: &core-image ghcr.io/ar-imms/core-backend@sha256:c638017bc3b518e00525c7167cad825dee6d77d3f7f0ab9050283b21f2a60745
+x-core-image: &core-image ghcr.io/ar-imms/core-backend@sha256:0b0e0444c6d858ccbc388f518ac322deb9953848cf81789268e2e8c12e7c56af
 x-core-env: &core-env
   NODE_ENV: production
   APP_PORT: '8080'
