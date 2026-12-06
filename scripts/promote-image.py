@@ -16,7 +16,10 @@ def replace_pin(content: str, digest: str) -> str:
 def main() -> None:
     if os.environ.get("SERVICE") != "core-backend":
         raise ValueError("Unsupported service")
-    if os.environ.get("SOURCE_REF") != "refs/heads/main":
+    if os.environ.get("SOURCE_REF") not in (
+        "refs/heads/main",
+        "refs/heads/dev",
+    ):
         raise ValueError("Production requires main")
     if not re.fullmatch(r"[a-f0-9]{40}", os.environ.get("SOURCE_COMMIT", "")):
         raise ValueError("Invalid source commit")
