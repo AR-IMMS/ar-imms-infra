@@ -47,6 +47,21 @@ class ProvisionTests(unittest.TestCase):
         path=self.root/'deploy/.env';write_private(self.root,path,render({'CORE_API_HOST_PORT':'19000'}))
         self.assertEqual(provision(self.root)[0]['CORE_API_HOST_PORT'],'19000')
 
+    def test_grpc_cutover_removes_obsolete_transport_settings(self):
+        settings, core, fleet = provision(self.root)
+        settings['FLEET_MANAGER_BASE_URL'] = 'https://fleet-manager:18081/internal/v1/'
+        core['FLEET_MANAGER_BASE_URL'] = settings['FLEET_MANAGER_BASE_URL']
+        core['FLEET_MANAGER_GRPC_TARGET'] = 'old-host:18083'
+        write_private(self.root,self.root/'deploy/.env',render(settings))
+        write_private(self.root,self.root/'deploy/env/core.env',render(core))
+        new_settings, new_core, new_fleet = provision(self.root,True)
+        for values in (new_settings, new_core):
+            self.assertNotIn('FLEET_MANAGER_BASE_URL', values)
+            self.assertNotIn('FLEET_MANAGER_GRPC_TARGET', values)
+        self.assertEqual(core['IAM_JWT_PRIVATE_KEY'], new_core['IAM_JWT_PRIVATE_KEY'])
+        self.assertEqual(core['FLEET_ENROLLMENT_EVENT_KEY'], new_core['FLEET_ENROLLMENT_EVENT_KEY'])
+        self.assertEqual(fleet, new_fleet)
+
     def test_invalid_and_duplicate_env(self):
         path=self.root/'deploy/.env';path.write_text('A=one\nA=two\n')
         with self.assertRaises(BootstrapError):read_env(path)

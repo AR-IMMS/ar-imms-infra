@@ -2,6 +2,30 @@
 
 Use `deploy/compose.production.yaml` **alone** from the infra repository. It pins the verified Core and Fleet images, runs Restate at the existing local version, and uses Atlas rather than a Mongo container. No observability or native Agent deployment is required. Do not run the local bootstrap against this stack.
 
+## G01.2 coordinated release gate
+
+The gRPC configuration requires a compatible pair of G01.2 Core and Fleet
+images. Update both verified image digests together before merging the Compose
+change to `main`: the existing production workflow automatically deploys
+changes to this file. Do not promote one incompatible image independently.
+The existing digests in this configuration patch are not new release images.
+Keep this change on a feature branch until the coordinated release is ready.
+
+Core (including `core-init`) uses `FLEET_MANAGER_GRPC_TARGET=fleet-manager:18083`
+and the existing Fleet CA and Core mTLS client mounts. Fleet uses
+`FLEET_GRPC_LISTEN_ADDRESS=0.0.0.0:18083` with existing Fleet HTTP TLS file
+settings, a separate strict gRPC client-auth policy and Core CN authorization.
+The gRPC port stays on the private Compose network, with no host port or
+Traefik route. Preserve HTTPS/OpAMP and Restate settings.
+
+G01.2 changes identity semantics and native/event contracts. Before deploying,
+explicitly approve a coordinated cutover for existing Atlas data, pending
+operations, outbox records and Restate journal/registrations. Stop if old state
+is incompatible; do not automatically reset production data or replay v1
+operations with v2 handlers. A production migration/cutover is not supplied by
+this configuration patch. Validate the real Core gRPC call and mTLS rejection
+cases in addition to readiness checks.
+
 ## 1. Prerequisites (before deploying)
 
 - Configure Coolify/GHCR pull access (`read:packages` for a private package); verify the two pinned images can be pulled on OVH.

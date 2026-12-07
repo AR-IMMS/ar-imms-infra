@@ -19,6 +19,8 @@ services:
     ports: !override
       - "127.0.0.1:38081:18081"
       - "127.0.0.1:38082:18082"
+      # Host-side durability gRPC clients only; normal/production keep gRPC private.
+      - "127.0.0.1:38083:18083"
   core-backend:
     image: ar-imms-local/core-backend:durability
     env_file: !override [./env/core.durability.env]
@@ -26,7 +28,6 @@ services:
       MONGODB_URI: mongodb://mongodb:27017/?directConnection=true
       IAM_BROWSER_ALLOWED_ORIGINS: ${IAM_BROWSER_ALLOWED_ORIGINS:?Set IAM_BROWSER_ALLOWED_ORIGINS}
       IAM_BROWSER_CSRF_SECRET: ${IAM_BROWSER_CSRF_SECRET:?Set IAM_BROWSER_CSRF_SECRET}
-      FLEET_MANAGER_BASE_URL: https://fleet-manager:18081/internal/v1/
       RESTATE_INGRESS_URL: http://restate:8080
       MONGODB_DB_NAME: ar_imms_core_durability_test
       OTEL_SERVICE_NAME: core-backend-durability

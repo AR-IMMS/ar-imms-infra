@@ -10,7 +10,7 @@ x-core-env: &core-env
   IAM_JWT_PRIVATE_KEY: ${IAM_JWT_PRIVATE_KEY:?Set IAM_JWT_PRIVATE_KEY}
   IAM_JWT_PUBLIC_KEY: ${IAM_JWT_PUBLIC_KEY:?Set IAM_JWT_PUBLIC_KEY}
   AGENT_ENROLLMENT_RECOVERY_KEY: ${AGENT_ENROLLMENT_RECOVERY_KEY:?Set AGENT_ENROLLMENT_RECOVERY_KEY}
-  FLEET_MANAGER_BASE_URL: https://fleet-manager:18081/internal/v1/
+  FLEET_MANAGER_GRPC_TARGET: fleet-manager:18083
   FLEET_CA_CERTIFICATE_FILE: /run/fleet/tls/fleet-ca.crt
   FLEET_CLIENT_CERTIFICATE_FILE: /run/fleet/tls/core-client.crt
   FLEET_CLIENT_KEY_FILE: /run/fleet/tls/core-client.key
@@ -61,6 +61,7 @@ services:
       FLEET_MONGODB_URI: ${FLEET_MONGODB_URI:?Set FLEET_MONGODB_URI}
       FLEET_MONGODB_DATABASE: ar_imms_fleet
       FLEET_HTTP_LISTEN_ADDRESS: 0.0.0.0:18081
+      FLEET_GRPC_LISTEN_ADDRESS: 0.0.0.0:18083
       FLEET_HTTP_TLS_CERT_FILE: /run/fleet/tls/server.crt
       FLEET_HTTP_TLS_KEY_FILE: /run/fleet/tls/server.key
       FLEET_HTTP_CLIENT_CA_FILE: /run/fleet/tls/client-ca.crt

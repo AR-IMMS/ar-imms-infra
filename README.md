@@ -23,6 +23,7 @@ For existing PKI, bootstrap can validate and reuse runtime certificates without 
 | Core API / Swagger | http://localhost:18080/api/v1 / http://localhost:18080/api/docs |
 | Fleet HTTPS | https://127.0.0.1:28081 |
 | Fleet OpAMP | wss://127.0.0.1:28082/v1/opamp |
+| Fleet gRPC (Compose only, mTLS) | fleet-manager:18083 |
 | OTLP ingress | https://127.0.0.1:14319 |
 | Grafana | http://localhost:13000 |
 | Restate Admin | http://localhost:9070 |

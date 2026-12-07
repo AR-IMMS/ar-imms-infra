@@ -213,7 +213,12 @@ def provision(root, existing_state=False):
         if core.get(key):
             raise BootstrapError(f'Remove obsolete inline {key} from deployment env after verifying mounted TLS material')
         core.pop(key,None)
-    for key in ['FLEET_MANAGER_BASE_URL','FLEET_CA_CERTIFICATE_FILE','FLEET_CLIENT_CERTIFICATE_FILE','FLEET_CLIENT_KEY_FILE']:
+    # G01.2 clean cutover: Compose owns the private gRPC target.
+    # Remove obsolete transport settings, never credential or signing material.
+    for values in (settings, core):
+        values.pop('FLEET_MANAGER_BASE_URL', None)
+        values.pop('FLEET_MANAGER_GRPC_TARGET', None)
+    for key in ['FLEET_CA_CERTIFICATE_FILE','FLEET_CLIENT_CERTIFICATE_FILE','FLEET_CLIENT_KEY_FILE']:
         if not core.get(key):
             core.pop(key,None)
     for path,values in zip(paths,[settings,core,fleet]):
