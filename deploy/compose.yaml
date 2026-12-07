@@ -34,6 +34,7 @@ services:
       FLEET_MONGODB_URI: mongodb://mongodb:27017/?directConnection=true
       FLEET_MONGODB_DATABASE: ${FLEET_MONGODB_DATABASE:-ar_imms_fleet}
       FLEET_HTTP_LISTEN_ADDRESS: 0.0.0.0:18081
+      FLEET_GRPC_LISTEN_ADDRESS: 0.0.0.0:18083
       FLEET_HTTP_TLS_CERT_FILE: /run/fleet/tls/server.crt
       FLEET_HTTP_TLS_KEY_FILE: /run/fleet/tls/server.key
       FLEET_HTTP_CLIENT_CA_FILE: /run/fleet/tls/client-ca.crt
@@ -66,7 +67,7 @@ services:
       IAM_BROWSER_ALLOWED_ORIGINS: ${IAM_BROWSER_ALLOWED_ORIGINS:?Set IAM_BROWSER_ALLOWED_ORIGINS}
       IAM_BROWSER_CSRF_SECRET: ${IAM_BROWSER_CSRF_SECRET:?Set IAM_BROWSER_CSRF_SECRET}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-gateway:4328/v1/traces
-      FLEET_MANAGER_BASE_URL: ${FLEET_MANAGER_BASE_URL:-https://fleet-manager:18081/internal/v1/}
+      FLEET_MANAGER_GRPC_TARGET: fleet-manager:18083
       FLEET_CLIENT_CERTIFICATE_FILE: /run/fleet/tls/core-client.crt
       FLEET_CLIENT_KEY_FILE: /run/fleet/tls/core-client.key
       RESTATE_INGRESS_URL: http://restate:8080

@@ -95,11 +95,21 @@ and Restate journal are not touched. Do not use `down -v` on the normal project.
 | Core HTTP | 38080 |
 | Fleet HTTPS | 38081 |
 | Fleet OpAMP | 38082 |
+| Fleet gRPC (host test clients only) | 38083 |
 | Restate ingress | 38000 |
 | Restate admin | 39070 |
 | OTLP ingress | 34319 |
 | Gateway health | 34133 |
 | Grafana | 33000 |
+
+G01.2: Core uses `fleet-manager:18083` on the Compose network. Updated
+host-side Core durability clients use `127.0.0.1:38083` with the existing
+Fleet CA and Core client certificate/key; the server certificate must contain
+that IP SAN. Retain port 38081 for Agent enrollment/recovery and ingress
+introspection tests, not Core lifecycle RPCs. Remove obsolete
+`FLEET_MANAGER_BASE_URL` from any manually maintained durability env file.
+Rebuild both compatible applications before running these suites; migrate the
+Core test helpers rather than deleting the old durability scenarios.
 
 Core and Fleet use `ar_imms_core_durability_test` and
 `ar_imms_fleet_durability_test`. Compose-managed volumes/networks are scoped by

@@ -32,6 +32,34 @@ Run the canonical bootstrap, then optionally `scripts/setup-infra.ps1 --configur
 
 Never commit any of these. Do not use env dumps or Compose config without `--quiet` in shared logs. Windows ACLs must permit Docker Desktop to read mounted runtime certificates; do not grant broad access or run services as root as a workaround. Keep all existing database and Restate volumes. A stale bootstrap lock at `generated/.bootstrap.lock` may be removed only after confirming no bootstrap is running.
 
+## G01.2 Core–Fleet transport cutover
+
+Requires matching G01.2 Core and Fleet source builds, pinned to the same shared
+contract revision. Core connects to `fleet-manager:18083` over gRPC/mTLS on the
+existing application network. Fleet listens on `0.0.0.0:18083` in its container;
+normal Compose intentionally does not publish this port. Existing Fleet HTTPS,
+OpAMP, Restate and OTLP ingress endpoints and ports are unchanged.
+
+Reuse the existing read-only Fleet server certificate/key, Client CA, Core
+client certificate/key and Fleet CA mounts. Verify the Fleet server DNS SAN
+`fleet-manager`, server/client EKUs, validity and Core client CN matching
+`CORE_CLIENT_CN`. Fleet must require a verified client certificate and authorize
+only the Core identity on gRPC, not the ingress identity. No new CA, proxy or
+certificate variables. Bootstrap removes the obsolete Core HTTP target setting;
+Compose owns the new gRPC target.
+
+Before starting, use a fresh isolated development state or explicitly reconcile
+old Fleet schema, Core bindings, pending operations, outbox and Restate journal.
+Do not replay old credential-ID lifecycle operations against the new contract.
+Do not automatically delete volumes or data. Never use this procedure as a
+production migration.
+
+After both builds are available, validate Compose with `config --quiet`, then
+verify a real authenticated RPC from Core, missing/incorrect client cert,
+valid ingress client cert rejection and wrong server hostname rejection. A
+Fleet HTTPS readiness response alone is not evidence of gRPC compatibility.
+Run the updated isolated durability and native Agent tests before release.
+
 ## Normal Compose commands
 
 From `deploy/`:
