@@ -9,7 +9,7 @@ permissions:
   packages: read
 
 concurrency:
-  group: ar-imms-image-promotion
+  group: ar-imms-image-promotion-${{ github.event.client_payload.service }}
   cancel-in-progress: false
 
 jobs:
@@ -17,27 +17,34 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      SERVICE: ${{ github.event.client_payload.service }}
+      DIGEST: ${{ github.event.client_payload.digest }}
+      SOURCE_COMMIT: ${{ github.event.client_payload.commit }}
+      SOURCE_REF: ${{ github.event.client_payload.ref }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           persist-credentials: false
-      - name: Validate event and update Core pin
-        env:
-          SERVICE: ${{ github.event.client_payload.service }}
-          DIGEST: ${{ github.event.client_payload.digest }}
-          SOURCE_COMMIT: ${{ github.event.client_payload.commit }}
-          SOURCE_REF: ${{ github.event.client_payload.ref }}
-        run: python3 scripts/promote-image.py
+
+      - name: Validate event and update service pin
+        id: pin
+        run: |
+          set -euo pipefail
+          repository=$(python3 scripts/promote-image.py)
+          printf 'repository=%s\n' "$repository" >> "$GITHUB_OUTPUT"
+
       - name: Verify GHCR tag matches digest
         env:
           GHCR_TOKEN: ${{ github.token }}
-          DIGEST: ${{ github.event.client_payload.digest }}
-          SOURCE_COMMIT: ${{ github.event.client_payload.commit }}
+          IMAGE_REPOSITORY: ${{ steps.pin.outputs.repository }}
         run: |
           set -euo pipefail
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          actual=$(docker buildx imagetools inspect "ghcr.io/ar-imms/core-backend:sha-$SOURCE_COMMIT" --format '{{json .Manifest}}' | jq -er '.digest')
+          actual=$(docker buildx imagetools inspect "${IMAGE_REPOSITORY}:sha-${SOURCE_COMMIT}" --format '{{json .Manifest}}' | jq -er '.digest')
           test "$actual" = "$DIGEST"
+
       - name: Mint Infra PR token
         id: app
         uses: actions/create-github-app-token@v2
@@ -48,36 +55,50 @@ jobs:
           repositories: ar-imms-infra
           permission-contents: write
           permission-pull-requests: write
+
       - name: Open promotion PR (never merge automatically)
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
-          DIGEST: ${{ github.event.client_payload.digest }}
-          SOURCE_COMMIT: ${{ github.event.client_payload.commit }}
+          IMAGE_REPOSITORY: ${{ steps.pin.outputs.repository }}
         run: |
           set -euo pipefail
           if git diff --quiet -- deploy/compose.production.yaml; then
             echo 'Digest already selected; nothing to promote.'
             exit 0
           fi
-          branch="promote/core-${SOURCE_COMMIT}-${DIGEST#sha256:}"
+
+          # Preserve the existing Core branch naming convention.
+          case "$SERVICE" in
+            core-backend) slug=core ;;
+            fleet-manager) slug=fleet ;;
+            *) exit 1 ;;
+          esac
+          branch="promote/${slug}-${SOURCE_COMMIT}-${DIGEST#sha256:}"
           existing=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open --json url --jq '.[0].url // empty')
           if [[ -n "$existing" ]]; then
             echo "Promotion already open: $existing"
             exit 0
           fi
+
           git config user.name 'ar-imms-promotion[bot]'
           git config user.email 'ar-imms-promotion[bot]@users.noreply.github.com'
           gh auth setup-git
           git switch -c "$branch"
           git add deploy/compose.production.yaml
-          git commit -m "chore(release): promote Core ${SOURCE_COMMIT:0:12}"
-          # A previous partial run may have pushed this exact branch. Never force-push.
+          title="chore(release): promote ${SERVICE} ${SOURCE_COMMIT:0:12}"
+          git commit -m "$title"
+
+          # Resume a partial run only if its Compose content matches exactly.
+          # Never force-push a promotion branch.
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
             git fetch origin "$branch"
             git show FETCH_HEAD:deploy/compose.production.yaml | cmp - deploy/compose.production.yaml
           else
+            status=$?
+            test "$status" -eq 2
             git push origin "HEAD:refs/heads/$branch"
           fi
+
           gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
-            --title "chore(release): promote Core ${SOURCE_COMMIT:0:12}" \
-            --body "Source: AR-IMMS/core-backend@$SOURCE_COMMIT. Image: ghcr.io/ar-imms/core-backend@$DIGEST. Review freshness, migration compatibility and close superseded promotion PRs before merging. Merge triggers production CD."
+            --title "$title" \
+            --body "Source: AR-IMMS/${SERVICE}@${SOURCE_COMMIT} (${SOURCE_REF}). Image: ${IMAGE_REPOSITORY}@${DIGEST}. Review freshness, migration compatibility and close superseded promotion PRs before merging. Merge triggers production CD."
