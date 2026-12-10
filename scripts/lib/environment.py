@@ -37,6 +37,8 @@ def protect(path, directory=False):
         if not match:
             raise BootstrapError('Cannot determine current Windows SID')
         permission = '(OI)(CI)F' if directory else 'F'
+        # Remove pre-existing explicit grants as well as inherited ACLs.
+        run(['icacls', path, '/reset'], capture=True)
         run(['icacls', path, '/inheritance:r', '/grant:r', f'*{match[0]}:{permission}',
              f'*S-1-5-18:{permission}'], capture=True)
     else:

@@ -10,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0,str(Path(__file__).resolve().parent/'lib'))
 from environment import BootstrapError, ignored, protect, provision, run, write_private, generate_pem, public_pem, read_env
-from deployment import compose, start, smoke, frontend_smoke
+from deployment import compose, start, smoke, frontend_smoke, normal_project
 from consumer import configure_repo
 from pki_reuse import validate_runtime_pki
 
@@ -114,7 +114,7 @@ def main():
             return
         for tool in (('pwsh','step') if os.name=='nt' else ('bash','jq','step')):
             if not shutil.which(tool):raise BootstrapError(f'Missing prerequisite: {tool}; see install-tools scripts')
-        volumes=run(['docker','volume','ls','--filter','label=com.docker.compose.project=ar-imms','--format','{{.Name}}'],capture=True)
+        volumes=run(['docker','volume','ls','--filter','label=com.docker.compose.project='+normal_project(),'--format','{{.Name}}'],capture=True)
         existing=bool(volumes.strip())
         settings,core,fleet=provision(root,existing)
         validate_build_contexts(root, settings)

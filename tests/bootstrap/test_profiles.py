@@ -64,6 +64,15 @@ class ProfileTests(unittest.TestCase):
              'infra/observability/otlp-ingress/Dockerfile', context],
             cwd=root / 'deploy')
 
+    def test_normal_project_isolation_rejects_durability(self):
+        import deployment
+        with patch.dict(deployment.os.environ, {'COMPOSE_PROJECT_NAME': 'ar-imms-fresh-verify'}):
+            self.assertEqual(deployment.normal_project(), 'ar-imms-fresh-verify')
+        for name in ('ar-imms-durability', '../invalid', ''):
+            with self.subTest(name=name), patch.dict(deployment.os.environ, {'COMPOSE_PROJECT_NAME': name}):
+                with self.assertRaises(bootstrap.BootstrapError):
+                    deployment.normal_project()
+
     def test_normal_down_preserves_volumes(self):
         root = Path('/infra')
         with patch.object(sys, 'argv', ['bootstrap.py', 'down']), \

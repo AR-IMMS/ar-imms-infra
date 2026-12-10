@@ -12,12 +12,19 @@ from pathlib import Path
 from environment import BootstrapError, run, write_private, read_env, render
 
 
+def normal_project():
+    name = os.environ.get('COMPOSE_PROJECT_NAME', 'ar-imms')
+    if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', name) or name == 'ar-imms-durability':
+        raise BootstrapError('Invalid normal Compose project name')
+    return name
+
+
 def compose(root, *args, capture=False):
     env = {k:v for k,v in os.environ.items() if not k.startswith('COMPOSE_')}
     # Shell variables must not silently override the canonical dotenv file.
     for name in read_env(root / 'deploy/.env'):
         env.pop(name, None)
-    return run(['docker','compose','--env-file','.env','-p','ar-imms','-f','compose.yaml',
+    return run(['docker','compose','--env-file','.env','-p',normal_project(),'-f','compose.yaml',
                 '-f','compose.local.yaml','-f','compose.bootstrap.yaml',*args],
                cwd=root/'deploy',capture=capture,env=env)
 
