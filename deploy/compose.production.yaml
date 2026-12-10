@@ -33,7 +33,7 @@ x-core-tls: &core-tls
     target: /run/fleet/tls/fleet-ca.crt
     read_only: true
     bind: {create_host_path: false}
-x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:01e72c898a63f2a69d638c49f23807118658b5b629a7e454550c120c179dd696
+x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:b3d6535d3a7d5623459b0d7ac63d238bc6beb086797704d6168abd30e5892c9d
 services:
   restate:
     image: docker.restate.dev/restatedev/restate:1.8.1-hotfix.3
