@@ -15,3 +15,29 @@ storage:
       path: /var/tempo/wal
     local:
       path: /var/tempo/blocks
+
+metrics_generator:
+  registry:
+    collection_interval: 15s
+    external_labels:
+      source: tempo
+      cluster: ar-imms
+  storage:
+    path: /var/tempo/generator/wal
+    remote_write:
+      - url: http://prometheus:9090/api/v1/write
+        send_exemplars: true
+
+overrides:
+  defaults:
+    metrics_generator:
+      processors:
+        - service-graphs
+        - span-metrics
+      processor:
+        span_metrics:
+          dimensions:
+            - host.name
+            - os.type
+            - http.method
+            - http.status_code

@@ -1,0 +1,1220 @@
+{
+  "uid": "arimms-fleet-host-infra",
+  "title": "AR-IMMS Fleet & Host Infrastructure Overview (USE + Hardware)",
+  "description": "Production SRE Infrastructure Dashboard following USE Method (Utilization, Saturation, Errors) + Cross-OS Hardware Sensors for Windows and Linux hosts.",
+  "tags": [
+    "ar-imms",
+    "sre",
+    "use-method",
+    "infrastructure",
+    "hardware"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "editable": false,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "os_type",
+        "label": "OS Type",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(system_cpu_time_seconds_total, os_type)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".+",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1
+      },
+      {
+        "name": "host",
+        "label": "Host",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(system_cpu_time_seconds_total{os_type=~\"$os_type\"}, host_name)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".+",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1
+      },
+      {
+        "name": "interval",
+        "label": "Rate Interval",
+        "type": "interval",
+        "auto": true,
+        "auto_count": 30,
+        "auto_min": "30s",
+        "options": [
+          {
+            "text": "auto",
+            "value": "$__auto_interval_interval",
+            "selected": true
+          },
+          {
+            "text": "30s",
+            "value": "30s",
+            "selected": false
+          },
+          {
+            "text": "1m",
+            "value": "1m",
+            "selected": false
+          },
+          {
+            "text": "5m",
+            "value": "5m",
+            "selected": false
+          },
+          {
+            "text": "15m",
+            "value": "15m",
+            "selected": false
+          }
+        ],
+        "current": {
+          "selected": true,
+          "text": "auto",
+          "value": "$__auto_interval_interval"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 100,
+      "type": "row",
+      "title": "Fleet Executive Summary",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "collapsed": false
+    },
+    {
+      "id": 101,
+      "type": "stat",
+      "title": "Active Reporting Hosts",
+      "description": "Distinct host_name values reporting host_metrics CPU telemetry within the selected OS filter.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(count by (host_name) (system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\"}))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      }
+    },
+    {
+      "id": 102,
+      "type": "piechart",
+      "title": "OS Distribution",
+      "description": "Active host distribution grouped by os_type.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 4,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count by (os_type) (count by (os_type, host_name) (system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\"}))",
+          "legendFormat": "{{os_type}}",
+          "instant": true
+        }
+      ],
+      "options": {
+        "pieType": "donut",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "right",
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "id": 103,
+      "type": "stat",
+      "title": "Host Uptime (Max)",
+      "description": "Host uptime derived from node_exporter (Linux) and windows_exporter (Windows).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 9,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (host_name) (system_uptime_seconds{host_name=~\"$host\"}) or max by (host_name) (node_time_seconds{host_name=~\"$host\"} - node_boot_time_seconds{host_name=~\"$host\"}) or max by (host_name) (time() - windows_system_boot_time_timestamp{host_name=~\"$host\"})",
+          "legendFormat": "{{host_name}}",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "orientation": "horizontal",
+        "textMode": "value_and_name"
+      }
+    },
+    {
+      "id": 104,
+      "type": "gauge",
+      "title": "Fleet Mean CPU Utilization",
+      "description": "Average non-idle CPU utilization across selected hosts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 14,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * (1 - avg(sum by (host_name) (rate(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\", state=\"idle\"}[$__rate_interval])) / sum by (host_name) (rate(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\"}[$__rate_interval]))))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 70
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 105,
+      "type": "gauge",
+      "title": "Fleet Mean RAM Utilization",
+      "description": "Average physical memory used % across selected hosts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 17,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * avg(sum by (host_name) (system_memory_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", state=\"used\"}) / sum by (host_name) (system_memory_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\"}))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 106,
+      "type": "stat",
+      "title": "Worst Disk Usage %",
+      "description": "Highest filesystem utilization % across all mounts/volumes (warning 80%, critical 90%).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * max(sum by (host_name, mountpoint) (system_filesystem_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", state=\"used\"}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\"}))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background"
+      }
+    },
+    {
+      "id": 200,
+      "type": "row",
+      "title": "Compute & Saturation (USE Method)",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "collapsed": false
+    },
+    {
+      "id": 201,
+      "type": "timeseries",
+      "title": "CPU Utilization Breakdown by State (%)",
+      "description": "Host CPU utilization broken down by execution state (user, system, wait/interrupt, etc.) per host.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * sum by (host_name, state) (rate(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\", state!=\"idle\"}[$__rate_interval])) / ignoring(state) group_left sum by (host_name) (rate(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\"}[$__rate_interval]))",
+          "legendFormat": "{{host_name}} [{{state}}]"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 18,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 202,
+      "type": "timeseries",
+      "title": "CPU Load Average & Run-Queue Saturation",
+      "description": "Linux 1m/5m/15m load averages and Windows processor queue length.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "system_cpu_load_average_1m{os_type=~\"$os_type\", host_name=~\"$host\"}",
+          "legendFormat": "{{host_name}} load 1m"
+        },
+        {
+          "refId": "B",
+          "expr": "system_cpu_load_average_5m{os_type=~\"$os_type\", host_name=~\"$host\"}",
+          "legendFormat": "{{host_name}} load 5m"
+        },
+        {
+          "refId": "C",
+          "expr": "system_cpu_load_average_15m{os_type=~\"$os_type\", host_name=~\"$host\"}",
+          "legendFormat": "{{host_name}} load 15m"
+        },
+        {
+          "refId": "D",
+          "expr": "windows_system_processor_queue_length{host_name=~\"$host\"}",
+          "legendFormat": "{{host_name}} win queue len"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 10
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 203,
+      "type": "timeseries",
+      "title": "Context Switches & Hardware Interrupts / sec",
+      "description": "Kernel scheduling & interrupt rate from windows_exporter and node_exporter.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (host_name) (rate(windows_system_context_switches_total{host_name=~\"$host\"}[$__rate_interval])) or sum by (host_name) (rate(node_context_switches_total{host_name=~\"$host\"}[$__rate_interval]))",
+          "legendFormat": "{{host_name}} ctx_switches/s"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (host_name) (rate(windows_cpu_interrupts_total{host_name=~\"$host\"}[$__rate_interval])) or sum by (host_name) (rate(node_intr_total{host_name=~\"$host\"}[$__rate_interval]))",
+          "legendFormat": "{{host_name}} interrupts/s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 10
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 300,
+      "type": "row",
+      "title": "Memory & Storage (USE Method)",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "collapsed": false
+    },
+    {
+      "id": 301,
+      "type": "timeseries",
+      "title": "Physical RAM & Swap / Paging Utilization (%)",
+      "description": "Physical memory and paging/swap space utilization %.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 15
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * sum by (host_name) (system_memory_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", state=\"used\"}) / sum by (host_name) (system_memory_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\"})",
+          "legendFormat": "{{host_name}} RAM used"
+        },
+        {
+          "refId": "B",
+          "expr": "100 * sum by (host_name) (system_paging_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", state=\"used\"}) / sum by (host_name) (system_paging_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\"})",
+          "legendFormat": "{{host_name}} Swap/Page used"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 302,
+      "type": "bargauge",
+      "title": "Disk Space Usage by Mount / Volume (%)",
+      "description": "Filesystem utilization with SRE 80% warning and 90% critical thresholds.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 15
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * sum by (host_name, mountpoint) (system_filesystem_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", state=\"used\"}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\"})",
+          "legendFormat": "{{host_name}} {{mountpoint}}",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 303,
+      "type": "timeseries",
+      "title": "Disk Throughput (Read / Write Bytes/s) & IOPS",
+      "description": "Disk I/O throughput and operation rate across block devices.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 15
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (host_name, direction) (rate(system_disk_io_bytes_total{os_type=~\"$os_type\", host_name=~\"$host\"}[$__rate_interval]))",
+          "legendFormat": "{{host_name}} {{direction}} B/s"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (host_name, direction) (rate(system_disk_operations_total{os_type=~\"$os_type\", host_name=~\"$host\"}[$__rate_interval]))",
+          "legendFormat": "{{host_name}} {{direction}} IOPS"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 12
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*IOPS$"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "iops"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 304,
+      "type": "timeseries",
+      "title": "Disk Queue Saturation (Pending Operations)",
+      "description": "Number of pending I/O requests in the disk queue per host.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 15
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (host_name, device) (system_disk_pending_operations{os_type=~\"$os_type\", host_name=~\"$host\"})",
+          "legendFormat": "{{host_name}} {{device}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 4
+              },
+              {
+                "color": "red",
+                "value": 16
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 400,
+      "type": "row",
+      "title": "Network Interfaces (USE Method)",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "collapsed": false
+    },
+    {
+      "id": 401,
+      "type": "timeseries",
+      "title": "Network Bandwidth (Rx / Tx Bytes/s)",
+      "description": "Network interface receive and transmit throughput per host.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (host_name, direction) (rate(system_network_io_bytes_total{os_type=~\"$os_type\", host_name=~\"$host\", device!~\"lo|Loopback.*\"}[$__rate_interval]))",
+          "legendFormat": "{{host_name}} {{direction}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 15
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 402,
+      "type": "timeseries",
+      "title": "Network Packets / sec",
+      "description": "Interface packet rate across active NICs.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (host_name, direction) (rate(system_network_packets_total{os_type=~\"$os_type\", host_name=~\"$host\", device!~\"lo|Loopback.*\"}[$__rate_interval]))",
+          "legendFormat": "{{host_name}} {{direction}} pkt/s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "pps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 403,
+      "type": "timeseries",
+      "title": "Network Packet Drops & Errors / sec",
+      "description": "Dropped packets and NIC errors (USE Errors signal).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (host_name, direction) (rate(system_network_dropped_total{os_type=~\"$os_type\", host_name=~\"$host\"}[$__rate_interval]))",
+          "legendFormat": "{{host_name}} dropped {{direction}}"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (host_name, direction) (rate(system_network_errors_total{os_type=~\"$os_type\", host_name=~\"$host\"}[$__rate_interval]))",
+          "legendFormat": "{{host_name}} errors {{direction}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "pps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 15
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 500,
+      "type": "row",
+      "title": "Hardware Sensors (Cross-OS: LibreHardwareMonitor & Linux hwmon/thermal)",
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 32
+      },
+      "collapsed": false
+    },
+    {
+      "id": 501,
+      "type": "timeseries",
+      "title": "CPU / GPU / System Temperatures (\u00b0C)",
+      "description": "Hardware temperatures from LibreHardwareMonitor (Windows) and node_exporter hwmon/thermal (Linux).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 33
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{host_name=~\"$host\", __name__=~\"(lhm_.*temperature.*|node_hwmon_temp_celsius|node_thermal_zone_temp)\"}",
+          "legendFormat": "{{host_name}} {{sensorName}}{{name}}{{sensor}}{{chip}}{{zone}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 10
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 502,
+      "type": "timeseries",
+      "title": "Fan Speeds (RPM)",
+      "description": "Chassis, CPU, and GPU fan speeds from LibreHardwareMonitor and Linux hwmon.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 33
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{host_name=~\"$host\", __name__=~\"(lhm_.*fan.*|node_hwmon_fan_rpm)\"}",
+          "legendFormat": "{{host_name}} {{sensorName}}{{name}}{{sensor}}{{chip}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "rotrpm",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 503,
+      "type": "timeseries",
+      "title": "Power Draw (W) & Rail Voltages (V)",
+      "description": "Package power and motherboard/CPU voltages from LibreHardwareMonitor and Linux hwmon.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 33
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{host_name=~\"$host\", __name__=~\"(lhm_.*power.*|node_hwmon_power_watt)\"}",
+          "legendFormat": "{{host_name}} [W] {{sensorName}}{{name}}{{sensor}}"
+        },
+        {
+          "refId": "B",
+          "expr": "{host_name=~\"$host\", __name__=~\"(lhm_.*voltage.*|node_hwmon_in_volts)\"}",
+          "legendFormat": "{{host_name}} [V] {{sensorName}}{{name}}{{sensor}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*\\[V\\].*"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "volt"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    }
+  ]
+}

@@ -12,6 +12,7 @@ class UnlinkBootstrapTests(unittest.TestCase):
     def test_one_shot_commands_disable_only_their_unlink_gate(self):
         with patch.object(deployment, 'compose') as compose, \
                 patch.object(deployment, 'restate_identity'), \
+                patch.object(deployment, 'build_ingress'), \
                 patch.object(deployment, 'register'), patch.object(deployment, 'smoke'):
             deployment.start(Path('.'), {'RESTATE_ADMIN_HOST_PORT': '9070'}, {}, {})
             runs = [x.args for x in compose.call_args_list if 'run' in x.args]

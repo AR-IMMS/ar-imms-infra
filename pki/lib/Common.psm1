@@ -87,6 +87,8 @@ function Protect-PkiDirectory {
     param([string]$Path)
     # SID-based ACL avoids localized account names. Provisioning runs as its owner.
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    # Discard explicit grants inherited from the creating environment before protecting the tree.
+    $null = Invoke-Native icacls @($Path,'/reset')
     $null = Invoke-Native icacls @($Path,'/inheritance:r','/grant:r',"*${sid}:(OI)(CI)F",'*S-1-5-18:(OI)(CI)F')
 }
 function Assert-PrivateFile {

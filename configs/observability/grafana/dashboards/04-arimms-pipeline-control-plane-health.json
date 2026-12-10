@@ -1,0 +1,251 @@
+{
+  "uid": "arimms-pipeline-health",
+  "title": "AR-IMMS Telemetry Pipeline & Control-Plane Health",
+  "description": "Self-monitoring of AR-IMMS otel-gateway (accepted/refused/sent/failed metrics & spans, queue utilization, batch size, memory RSS) verifying zero telemetry drop.",
+  "tags": ["ar-imms", "sre", "pipeline", "self-monitoring", "otelcol"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "15s",
+  "editable": false,
+  "graphTooltip": 1,
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "interval",
+        "label": "Interval",
+        "type": "interval",
+        "auto": true,
+        "auto_count": 30,
+        "auto_min": "30s",
+        "options": [
+          { "text": "auto", "value": "$__auto_interval_interval", "selected": true },
+          { "text": "30s", "value": "30s", "selected": false },
+          { "text": "1m", "value": "1m", "selected": false },
+          { "text": "5m", "value": "5m", "selected": false }
+        ],
+        "current": { "selected": true, "text": "auto", "value": "$__auto_interval_interval" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "OTel Gateway Scrape Status",
+      "description": "Prometheus scrape reachability for otel-gateway-internal (:8888) and otel-gateway-metrics (:8889).",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min(up{job=~\"otel-gateway-.*\"})",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+          ],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+        }
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Metric Point Drop Rate (%)",
+      "description": "Percentage of metric points refused by gateway receivers/exporters (target: 0%).",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * ((sum(rate(otelcol_receiver_refused_metric_points[$__rate_interval])) or vector(0)) + (sum(rate(otelcol_exporter_send_failed_metric_points[$__rate_interval])) or vector(0))) / clamp_min((sum(rate(otelcol_receiver_accepted_metric_points[$__rate_interval])) or vector(0)) + (sum(rate(otelcol_receiver_refused_metric_points[$__rate_interval])) or vector(0)), 1)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 0.1 }, { "color": "red", "value": 1 }] }
+        }
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Span Drop Rate (%)",
+      "description": "Percentage of trace spans refused or failed export by gateway (target: 0%).",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * ((sum(rate(otelcol_receiver_refused_spans[$__rate_interval])) or vector(0)) + (sum(rate(otelcol_exporter_send_failed_spans[$__rate_interval])) or vector(0))) / clamp_min((sum(rate(otelcol_receiver_accepted_spans[$__rate_interval])) or vector(0)) + (sum(rate(otelcol_receiver_refused_spans[$__rate_interval])) or vector(0)), 1)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 0.1 }, { "color": "red", "value": 1 }] }
+        }
+      },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "OTel Gateway Memory RSS",
+      "description": "Current resident memory compared with memory_limiter limit (512 MiB).",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "otelcol_process_memory_rss{job=\"otel-gateway-internal\"}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "yellow", "value": 402653184 }, { "color": "red", "value": 503316480 }] }
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Gateway Receiver Throughput — Metric Points (Accepted vs Refused /s)",
+      "description": "Metric points ingested by otlp/managed and otlp/platform receivers.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (receiver, transport) (rate(otelcol_receiver_accepted_metric_points[$__rate_interval]))",
+          "legendFormat": "accepted {{receiver}} ({{transport}})"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (receiver, transport) (rate(otelcol_receiver_refused_metric_points[$__rate_interval]))",
+          "legendFormat": "refused {{receiver}} ({{transport}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "custom": { "drawStyle": "line", "lineInterpolation": "smooth", "fillOpacity": 15 }
+        }
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max", "lastNotNull"] }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Gateway Receiver Throughput — Trace Spans (Accepted vs Refused /s)",
+      "description": "Trace spans ingested by otlp/managed and otlp/platform receivers.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (receiver, transport) (rate(otelcol_receiver_accepted_spans[$__rate_interval]))",
+          "legendFormat": "accepted {{receiver}} ({{transport}})"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (receiver, transport) (rate(otelcol_receiver_refused_spans[$__rate_interval]))",
+          "legendFormat": "refused {{receiver}} ({{transport}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "custom": { "drawStyle": "line", "lineInterpolation": "smooth", "fillOpacity": 15 }
+        }
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max", "lastNotNull"] }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Exporter Delivery — Prometheus & Tempo (Sent vs Failed /s)",
+      "description": "Metric points and trace spans successfully exported vs failed.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (exporter) (rate(otelcol_exporter_sent_metric_points[$__rate_interval]))",
+          "legendFormat": "sent metrics ({{exporter}})"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (exporter) (rate(otelcol_exporter_send_failed_metric_points[$__rate_interval]))",
+          "legendFormat": "failed metrics ({{exporter}})"
+        },
+        {
+          "refId": "C",
+          "expr": "sum by (exporter) (rate(otelcol_exporter_sent_spans[$__rate_interval]))",
+          "legendFormat": "sent spans ({{exporter}})"
+        },
+        {
+          "refId": "D",
+          "expr": "sum by (exporter) (rate(otelcol_exporter_send_failed_spans[$__rate_interval]))",
+          "legendFormat": "failed spans ({{exporter}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "custom": { "drawStyle": "line", "fillOpacity": 12 }
+        }
+      },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "max", "lastNotNull"] }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Queue Utilization, Batch Size & Collector Memory",
+      "description": "Gateway queue saturation, memory_limiter accepted/refused items, and process RSS bytes.",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * otelcol_exporter_queue_size / clamp_min(otelcol_exporter_queue_capacity, 1)",
+          "legendFormat": "queue % ({{exporter}})"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(otelcol_processor_memory_limiter_refused_metric_points[$__rate_interval]) + rate(otelcol_processor_memory_limiter_refused_spans[$__rate_interval])",
+          "legendFormat": "memory_limiter refused/s"
+        },
+        {
+          "refId": "C",
+          "expr": "otelcol_process_memory_rss / (1024 * 1024)",
+          "legendFormat": "RSS (MiB)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": { "drawStyle": "line", "fillOpacity": 12 }
+        }
+      },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    }
+  ]
+}

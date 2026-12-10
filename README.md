@@ -4,17 +4,17 @@ Canonical local deployment for Core Backend, Fleet Manager and Telemetry Agent. 
 
 ## Quick start
 
-Prerequisites: Git, Docker with Compose >= 2.24.4, Python 3.10+, OpenSSL 3.x, Smallstep CLI 0.31.0. Windows: PowerShell 7.4+ and NTFS ACL support. Ubuntu: Bash, jq and GNU coreutils. Use `scripts/install-tools.ps1` or `scripts/install-tools.sh` if PKI tools are missing; inspect those installers before executing. No automatic privileged installation in bootstrap.
+Prerequisites: GNU Make, Git, Docker with Compose >= 2.24.4, Python 3.10+, OpenSSL 3.x, Smallstep CLI 0.31.0. Windows: PowerShell 7.4+ and NTFS ACL support. Ubuntu: Bash, jq and GNU coreutils. Use `scripts/install-tools.ps1` or `scripts/install-tools.sh` if PKI tools are missing; inspect those installers before executing. No automatic privileged installation in bootstrap.
 
 From `ar-imms-infra`:
 
-```powershell
-.\scripts\bootstrap.ps1
+```sh
+make setup
+make up
+make down
 ```
 
-```bash
-./scripts/bootstrap.sh
-```
+These commands default to the normal stack. Add `PROFILE=durability` for the isolated test stack. `make down` stops containers without deleting volumes.
 
 For existing PKI, bootstrap can validate and reuse runtime certificates without the CA password. Supply `--pki-password-file <path>` for full CA-key validation. Do not generate a replacement password for an existing CA. See [LOCAL-DEPLOYMENT.md](LOCAL-DEPLOYMENT.md) for migration, repeat runs and troubleshooting.
 

@@ -37,6 +37,8 @@ def protect(path, directory=False):
         if not match:
             raise BootstrapError('Cannot determine current Windows SID')
         permission = '(OI)(CI)F' if directory else 'F'
+        # Remove pre-existing explicit grants as well as inherited ACLs.
+        run(['icacls', path, '/reset'], capture=True)
         run(['icacls', path, '/inheritance:r', '/grant:r', f'*{match[0]}:{permission}',
              f'*S-1-5-18:{permission}'], capture=True)
     else:
@@ -120,6 +122,8 @@ def shared_key(core, fleet, existing_state=False):
     a, b = core.get(key), fleet.get(key)
     if a and b and a != b:
         raise BootstrapError(f"Conflicting {key} in Core and Fleet")
+    if existing_state and not (a or b):
+        raise BootstrapError(f"Existing state but missing {key}; restore the original value")
     value = a or b or secrets.token_hex(32)
     validate_key(value, key, 'hex')
     core[key] = fleet[key] = value
@@ -199,8 +203,8 @@ def provision(root, existing_state=False):
     settings['IAM_BROWSER_CSRF_SECRET'] = core['IAM_BROWSER_CSRF_SECRET'] = csrf
     for values,key in [(fleet,'FLEET_ENROLLMENT_ENCRYPTION_KEY'),(core,'AGENT_ENROLLMENT_RECOVERY_KEY')]:
         validate_key(require_value(values,key,lambda:base64.b64encode(secrets.token_bytes(32)).decode(),existing_state),key,'base64')
-    shared_key(core,fleet)
-    operation = require_value(core,'FLEET_OPERATION_SUBMISSION_KEY',lambda:secrets.token_hex(32))
+    shared_key(core,fleet,existing_state)
+    operation = require_value(core,'FLEET_OPERATION_SUBMISSION_KEY',lambda:secrets.token_hex(32),existing_state)
     validate_key(operation,'FLEET_OPERATION_SUBMISSION_KEY','hex')
     if operation == core['FLEET_ENROLLMENT_EVENT_KEY']:
         raise BootstrapError('Event and operation keys must be distinct')

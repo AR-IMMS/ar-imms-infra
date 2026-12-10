@@ -2,6 +2,7 @@
 """Single local bootstrap entrypoint for Windows and Ubuntu."""
 import argparse
 import os
+import re
 import secrets
 import shutil
 import sys
@@ -9,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0,str(Path(__file__).resolve().parent/'lib'))
 from environment import BootstrapError, ignored, protect, provision, run, write_private, generate_pem, public_pem, read_env
-from deployment import start, smoke, frontend_smoke
+from deployment import compose, start, smoke, frontend_smoke, normal_project
 from consumer import configure_repo
 from pki_reuse import validate_runtime_pki
 
@@ -61,14 +62,38 @@ def signing(root, settings, existing):
     write_private(root,path.with_name('signing-public.pem'),public)
 
 
+def validate_build_contexts(root, settings):
+    for key in ('CORE_BUILD_CONTEXT', 'FLEET_BUILD_CONTEXT'):
+        if not (root / 'deploy' / settings[key]).is_dir():
+            raise BootstrapError(f'Missing sibling build context: {key}')
+    context = settings['INGRESS_BUILD_CONTEXT']
+    if context.startswith('https://'):
+        if not re.fullmatch(r'https://[^/@\s:?#]+(?::\d+)?/[^?#\s]+\.git#[0-9a-fA-F]{40}', context):
+            raise BootstrapError('INGRESS_BUILD_CONTEXT remote must be an HTTPS Git URL pinned to a full commit SHA')
+    elif not (root / 'deploy' / context / 'infra/observability/otlp-ingress/Dockerfile').is_file():
+        raise BootstrapError('Missing ingress Dockerfile in INGRESS_BUILD_CONTEXT')
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action',nargs='?',choices=('setup','up','down'),default='setup')
+    parser.add_argument('--profile',choices=('normal','durability'),default='normal')
     parser.add_argument('--pki-password-file',help='Original password file for existing PKI')
     parser.add_argument('--verify-only',action='store_true')
     parser.add_argument('--frontend-smoke',action='store_true',help='Prompt for an existing admin and test authenticated list APIs')
     parser.add_argument('--configure-repo',type=Path,help='Project existing canonical configuration into a consumer .env.local')
     args=parser.parse_args()
+    if args.profile != 'normal' or args.action == 'down':
+        if args.pki_password_file or args.verify_only or args.frontend_smoke or args.configure_repo:
+            parser.error('bootstrap options are only available for normal setup or up')
     root=canonical()
+    if args.profile == 'durability':
+        import durability
+        getattr(durability,args.action)(root)
+        return
+    if args.action == 'down':
+        compose(root,'stop')
+        return
     if args.configure_repo:
         configure_repo(root,args.configure_repo);return
     for tool in ('git','docker','openssl'):
@@ -89,11 +114,10 @@ def main():
             return
         for tool in (('pwsh','step') if os.name=='nt' else ('bash','jq','step')):
             if not shutil.which(tool):raise BootstrapError(f'Missing prerequisite: {tool}; see install-tools scripts')
-        volumes=run(['docker','volume','ls','--filter','label=com.docker.compose.project=ar-imms','--format','{{.Name}}'],capture=True)
+        volumes=run(['docker','volume','ls','--filter','label=com.docker.compose.project='+normal_project(),'--format','{{.Name}}'],capture=True)
         existing=bool(volumes.strip())
         settings,core,fleet=provision(root,existing)
-        for key in ('CORE_BUILD_CONTEXT','FLEET_BUILD_CONTEXT','TELEMETRY_BUILD_CONTEXT'):
-            if not (root/'deploy'/settings[key]).is_dir():raise BootstrapError(f'Missing sibling build context: {key}')
+        validate_build_contexts(root, settings)
         print('PASS: environment and IAM key provisioning')
         pki(root,settings,args.pki_password_file,existing)
         signing(root,settings,existing)

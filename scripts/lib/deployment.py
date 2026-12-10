@@ -12,12 +12,19 @@ from pathlib import Path
 from environment import BootstrapError, run, write_private, read_env, render
 
 
+def normal_project():
+    name = os.environ.get('COMPOSE_PROJECT_NAME', 'ar-imms')
+    if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', name) or name == 'ar-imms-durability':
+        raise BootstrapError('Invalid normal Compose project name')
+    return name
+
+
 def compose(root, *args, capture=False):
     env = {k:v for k,v in os.environ.items() if not k.startswith('COMPOSE_')}
     # Shell variables must not silently override the canonical dotenv file.
     for name in read_env(root / 'deploy/.env'):
         env.pop(name, None)
-    return run(['docker','compose','--env-file','.env','-p','ar-imms','-f','compose.yaml',
+    return run(['docker','compose','--env-file','.env','-p',normal_project(),'-f','compose.yaml',
                 '-f','compose.local.yaml','-f','compose.bootstrap.yaml',*args],
                cwd=root/'deploy',capture=capture,env=env)
 
@@ -98,18 +105,29 @@ def register(admin, uri, expected):
             raise BootstrapError(f'Handler contract changed for {name}; explicit upgrade required')
 
 
+def build_ingress(root, settings, image):
+    context = settings['INGRESS_BUILD_CONTEXT']
+    dockerfile = 'infra/observability/otlp-ingress/Dockerfile'
+    if not context.startswith('https://'):
+        context = str((root / 'deploy' / context).resolve())
+        dockerfile = str(Path(context) / dockerfile)
+    run(['docker', 'build', '-t', image, '-f', dockerfile, context], cwd=root / 'deploy')
+
+
 def start(root, settings, core, fleet):
     compose(root,'config','--quiet')
     compose(root,'up','-d','--wait','--wait-timeout','180','mongodb','restate','otel-gateway','prometheus','tempo','grafana')
     restate_identity(root,core,fleet)
-    compose(root,'build','core-backend','fleet-manager','otlp-ingress')
+    compose(root,'build','core-backend','fleet-manager')
+    build_ingress(root, settings, 'ar-imms-local/otlp-ingress:slice02')
     compose(root,'up','-d','fleet-manager')
-    compose(root,'run','--rm','--no-deps','-e','RESTATE_HOST_ENABLED=false','-e','FLEET_UNLINK_API_ENABLED=false','core-backend','env','-u','FLEET_ENROLLMENT_EVENT_KEY','node','dist/app/commands/migrate-mongodb.js')
-    # Seed command creates a Core application context; avoid binding the live SDK port.
-    compose(root,'run','--rm','--no-deps','-e','RESTATE_HOST_ENABLED=false','-e','FLEET_UNLINK_API_ENABLED=false','core-backend','env','-u','FLEET_ENROLLMENT_EVENT_KEY','node','dist/modules/iam/scripts/seed-initial-admin.js')
+    for command in ('dist/app/commands/migrate-mongodb.js', 'dist/modules/iam/scripts/seed-initial-admin.js'):
+        compose(root,'run','--rm','--no-deps','-e','RESTATE_HOST_ENABLED=false','-e','FLEET_UNLINK_API_ENABLED=false',
+                'core-backend','-e',f"delete process.env.FLEET_ENROLLMENT_EVENT_KEY;require('./{command}')")
     compose(root,'up','-d','--wait','--wait-timeout','180','core-backend','otlp-ingress')
     admin='http://127.0.0.1:'+settings['RESTATE_ADMIN_HOST_PORT']
-    register(admin,'http://fleet-manager:9081',{'FleetIdentityLifecycle':False})
+    register(admin,'http://fleet-manager:9081',{'FleetIdentityLifecycle':False,
+                'AgentReconciler':True,'BulkDeploymentWorkflow':True})
     register(admin,'http://core-backend:9080',{'FleetEnrollmentEvents':False,'AgentUnlinkWorkflow':False,
                 'FleetEnrollmentEventIngress':True,'FleetOperationSubmission':True})
     smoke(root,settings)
@@ -135,7 +153,7 @@ def smoke(root, settings):
     if running != {'mongodb','restate','otel-gateway','prometheus','tempo','grafana','fleet-manager','core-backend','otlp-ingress'}:
         raise BootstrapError('Normal stack service inventory differs from expected running services')
     admin='http://127.0.0.1:'+settings['RESTATE_ADMIN_HOST_PORT']
-    for name,visibility in {'FleetIdentityLifecycle':False,'FleetEnrollmentEvents':False,'AgentUnlinkWorkflow':False,'FleetEnrollmentEventIngress':True,'FleetOperationSubmission':True}.items():
+    for name,visibility in {'FleetIdentityLifecycle':False,'FleetEnrollmentEvents':False,'AgentUnlinkWorkflow':False,'FleetEnrollmentEventIngress':True,'FleetOperationSubmission':True,'AgentReconciler':True,'BulkDeploymentWorkflow':True}.items():
         service=request(admin+'/services/'+name)
         if service.get('public') is not visibility:
             raise BootstrapError(f'Incorrect visibility for {name}')

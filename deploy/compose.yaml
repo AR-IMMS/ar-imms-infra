@@ -52,7 +52,7 @@ services:
       RESTATE_INGRESS_URL: http://restate:8080
       RESTATE_ALLOW_UNSIGNED_REQUESTS: "false"
       RESTATE_SHUTDOWN_TIMEOUT: 5s
-      FLEET_OTELCOL_VALIDATOR_BIN: ${FLEET_OTELCOL_VALIDATOR_BIN:-/usr/local/bin/otelcol-contrib}
+      FLEET_OTELCOL_VALIDATOR_BIN: ${FLEET_OTELCOL_VALIDATOR_BIN:-/usr/local/bin/ar-imms-otelcol}
     depends_on:
       mongodb: {condition: service_healthy}
     networks: [application, platform-telemetry]
@@ -130,6 +130,7 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
+      - --web.enable-remote-write-receiver
     restart: unless-stopped
     volumes:
       - type: bind
@@ -151,6 +152,11 @@ services:
       - type: bind
         source: ../configs/observability/grafana/provisioning
         target: /etc/grafana/provisioning
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../configs/observability/grafana/dashboards
+        target: /var/lib/grafana/dashboards/ar-imms
         read_only: true
         bind: {create_host_path: false}
     networks: [observability]

@@ -1,0 +1,461 @@
+{
+  "uid": "arimms-container-docker",
+  "title": "AR-IMMS Container & Docker Workload Telemetry (docker_stats)",
+  "description": "Container runtime telemetry collected via OpenTelemetry docker_stats receiver across Windows and Linux hosts.",
+  "tags": [
+    "ar-imms",
+    "docker",
+    "containers",
+    "sre"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "editable": false,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "host",
+        "label": "Host",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(container_cpu_utilization_ratio, host_name)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".+",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1
+      },
+      {
+        "name": "container",
+        "label": "Container",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(container_cpu_utilization_ratio{host_name=~\"$host\"}, container_name)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".+",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Running Containers (Filtered)",
+      "description": "Total active Docker containers reporting CPU metrics across selected hosts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(count by (host_name, container_name) (container_cpu_utilization_ratio{host_name=~\"$host\", container_name=~\"$container\"}))",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value"
+      }
+    },
+    {
+      "id": 2,
+      "type": "bargauge",
+      "title": "Running Containers per Host",
+      "description": "Container count broken down by host_name.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 9,
+        "x": 6,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count by (host_name) (container_cpu_utilization_ratio{host_name=~\"$host\", container_name=~\"$container\"})",
+          "legendFormat": "{{host_name}}",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "bargauge",
+      "title": "Top Container Memory Limit Utilization (%)",
+      "description": "Memory consumption relative to container cgroup limit.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 9,
+        "x": 15,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "topk(10, max by (host_name, container_name) (container_memory_percent_ratio{host_name=~\"$host\", container_name=~\"$container\"} * 100 or (100 * container_memory_usage_total_bytes{host_name=~\"$host\", container_name=~\"$container\"} / container_memory_usage_limit_bytes{host_name=~\"$host\", container_name=~\"$container\"})))",
+          "legendFormat": "{{host_name}}/{{container_name}}",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Per-Container CPU Utilization (%)",
+      "description": "CPU utilization ratio scaled to percentage per container.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * container_cpu_utilization_ratio{host_name=~\"$host\", container_name=~\"$container\"}",
+          "legendFormat": "{{host_name}} / {{container_name}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 12
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 70
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Per-Container Memory RSS & Cache (Bytes)",
+      "description": "Container resident set size (RSS) and page cache usage.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "container_memory_rss_bytes{host_name=~\"$host\", container_name=~\"$container\"}",
+          "legendFormat": "{{container_name}} RSS"
+        },
+        {
+          "refId": "B",
+          "expr": "container_memory_cache_bytes{host_name=~\"$host\", container_name=~\"$container\"} or container_memory_file_bytes{host_name=~\"$host\", container_name=~\"$container\"}",
+          "legendFormat": "{{container_name}} Cache"
+        },
+        {
+          "refId": "C",
+          "expr": "container_memory_usage_total_bytes{host_name=~\"$host\", container_name=~\"$container\"}",
+          "legendFormat": "{{container_name}} Total"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Container Block I/O Read / Write Rate (Bytes/s)",
+      "description": "Docker cgroup block I/O read & write throughput.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(container_blockio_io_service_bytes_recursive_read_bytes_total{host_name=~\"$host\", container_name=~\"$container\"}[$__rate_interval])",
+          "legendFormat": "{{container_name}} read"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(container_blockio_io_service_bytes_recursive_write_bytes_total{host_name=~\"$host\", container_name=~\"$container\"}[$__rate_interval])",
+          "legendFormat": "{{container_name}} write"
+        },
+        {
+          "refId": "C",
+          "expr": "rate(container_blockio_io_service_bytes_recursive_total{host_name=~\"$host\", container_name=~\"$container\"}[$__rate_interval])",
+          "legendFormat": "{{container_name}} {{operation}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 12
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Container Network Rx / Tx Rate (Bytes/s)",
+      "description": "Container virtual Ethernet receive and transmit rates.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (host_name, container_name) (rate(container_network_io_usage_rx_bytes_total{host_name=~\"$host\", container_name=~\"$container\"}[$__rate_interval]))",
+          "legendFormat": "{{host_name}}/{{container_name}} Rx"
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (host_name, container_name) (rate(container_network_io_usage_tx_bytes_total{host_name=~\"$host\", container_name=~\"$container\"}[$__rate_interval]))",
+          "legendFormat": "{{host_name}}/{{container_name}} Tx"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 12
+          }
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    }
+  ]
+}
