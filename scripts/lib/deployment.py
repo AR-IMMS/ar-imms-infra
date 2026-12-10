@@ -153,7 +153,7 @@ def smoke(root, settings):
     if running != {'mongodb','restate','otel-gateway','prometheus','tempo','grafana','fleet-manager','core-backend','otlp-ingress'}:
         raise BootstrapError('Normal stack service inventory differs from expected running services')
     admin='http://127.0.0.1:'+settings['RESTATE_ADMIN_HOST_PORT']
-    for name,visibility in {'FleetIdentityLifecycle':False,'FleetEnrollmentEvents':False,'AgentUnlinkWorkflow':False,'FleetEnrollmentEventIngress':True,'FleetOperationSubmission':True}.items():
+    for name,visibility in {'FleetIdentityLifecycle':False,'FleetEnrollmentEvents':False,'AgentUnlinkWorkflow':False,'FleetEnrollmentEventIngress':True,'FleetOperationSubmission':True,'AgentReconciler':True,'BulkDeploymentWorkflow':True}.items():
         service=request(admin+'/services/'+name)
         if service.get('public') is not visibility:
             raise BootstrapError(f'Incorrect visibility for {name}')
