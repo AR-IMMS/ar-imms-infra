@@ -52,6 +52,7 @@ services:
       RESTATE_INGRESS_URL: http://restate:8080
       RESTATE_ALLOW_UNSIGNED_REQUESTS: "false"
       RESTATE_SHUTDOWN_TIMEOUT: 5s
+      FLEET_OTELCOL_VALIDATOR_BIN: ${FLEET_OTELCOL_VALIDATOR_BIN:-/usr/local/bin/otelcol-contrib}
     depends_on:
       mongodb: {condition: service_healthy}
     networks: [application, platform-telemetry]
