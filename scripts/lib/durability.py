@@ -9,7 +9,7 @@ import ssl
 from environment import (BootstrapError, generate_pem, ignored, merge_defaults,
                          public_der, public_pem, read_env, render, require_value,
                          run, validate_key, write_private)
-from deployment import register, request, wait
+from deployment import build_ingress, register, request, wait
 from pki_reuse import validate_runtime_pki
 
 PROJECT = 'ar-imms-durability'
@@ -174,15 +174,17 @@ def _start(root, settings):
     compose(root, 'up', '-d', '--wait', '--wait-timeout', '180', 'mongodb', 'restate', 'otel-gateway', events=False)
     _identity(root, settings)
     compose(root, 'config', '--quiet')
-    compose(root, 'build', 'core-backend', 'fleet-manager', 'otlp-ingress', 'fleet-durability-caller')
+    compose(root, 'build', 'core-backend', 'fleet-manager', 'fleet-durability-caller')
+    build_ingress(root, settings, 'ar-imms-local/otlp-ingress:durability')
     compose(root, 'up', '-d', 'fleet-manager')
     for command in ('dist/app/commands/migrate-mongodb.js', 'dist/modules/iam/scripts/seed-initial-admin.js'):
         compose(root, 'run', '--rm', '--no-deps', '-e', 'RESTATE_HOST_ENABLED=false',
-                '-e', 'FLEET_UNLINK_API_ENABLED=false', 'core-backend', 'env', '-u',
-                'FLEET_ENROLLMENT_EVENT_KEY', 'node', command)
+                '-e', 'FLEET_UNLINK_API_ENABLED=false', 'core-backend', '-e',
+                f"delete process.env.FLEET_ENROLLMENT_EVENT_KEY;require('./{command}')")
     compose(root, 'up', '-d', '--wait', '--wait-timeout', '180', 'core-backend', 'otlp-ingress', 'fleet-durability-caller')
     admin = 'http://127.0.0.1:39070'
-    register(admin, 'http://fleet-manager:9081', {'FleetIdentityLifecycle': False})
+    register(admin, 'http://fleet-manager:9081', {'FleetIdentityLifecycle': False,
+             'AgentReconciler': True, 'BulkDeploymentWorkflow': True})
     register(admin, 'http://core-backend:9080', {'FleetEnrollmentEvents': False, 'AgentUnlinkWorkflow': False,
              'FleetEnrollmentEventIngress': True, 'FleetOperationSubmission': True})
     register(admin, 'http://fleet-durability-caller:19080', {'FleetLifecycleTest': True})

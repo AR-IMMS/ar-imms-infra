@@ -60,7 +60,7 @@ services:
   otlp-ingress:
     image: ar-imms-local/otlp-ingress:slice02
     build:
-      context: ${TELEMETRY_BUILD_CONTEXT:?Set TELEMETRY_BUILD_CONTEXT}
+      context: ${INGRESS_BUILD_CONTEXT:?Set INGRESS_BUILD_CONTEXT}
       dockerfile: infra/observability/otlp-ingress/Dockerfile
     ports:
     - 127.0.0.1:${OTLP_TLS_HOST_PORT:-14319}:4317

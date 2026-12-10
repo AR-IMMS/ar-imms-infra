@@ -98,18 +98,29 @@ def register(admin, uri, expected):
             raise BootstrapError(f'Handler contract changed for {name}; explicit upgrade required')
 
 
+def build_ingress(root, settings, image):
+    context = settings['INGRESS_BUILD_CONTEXT']
+    dockerfile = 'infra/observability/otlp-ingress/Dockerfile'
+    if not context.startswith('https://'):
+        context = str((root / 'deploy' / context).resolve())
+        dockerfile = str(Path(context) / dockerfile)
+    run(['docker', 'build', '-t', image, '-f', dockerfile, context], cwd=root / 'deploy')
+
+
 def start(root, settings, core, fleet):
     compose(root,'config','--quiet')
     compose(root,'up','-d','--wait','--wait-timeout','180','mongodb','restate','otel-gateway','prometheus','tempo','grafana')
     restate_identity(root,core,fleet)
-    compose(root,'build','core-backend','fleet-manager','otlp-ingress')
+    compose(root,'build','core-backend','fleet-manager')
+    build_ingress(root, settings, 'ar-imms-local/otlp-ingress:slice02')
     compose(root,'up','-d','fleet-manager')
-    compose(root,'run','--rm','--no-deps','-e','RESTATE_HOST_ENABLED=false','-e','FLEET_UNLINK_API_ENABLED=false','core-backend','env','-u','FLEET_ENROLLMENT_EVENT_KEY','node','dist/app/commands/migrate-mongodb.js')
-    # Seed command creates a Core application context; avoid binding the live SDK port.
-    compose(root,'run','--rm','--no-deps','-e','RESTATE_HOST_ENABLED=false','-e','FLEET_UNLINK_API_ENABLED=false','core-backend','env','-u','FLEET_ENROLLMENT_EVENT_KEY','node','dist/modules/iam/scripts/seed-initial-admin.js')
+    for command in ('dist/app/commands/migrate-mongodb.js', 'dist/modules/iam/scripts/seed-initial-admin.js'):
+        compose(root,'run','--rm','--no-deps','-e','RESTATE_HOST_ENABLED=false','-e','FLEET_UNLINK_API_ENABLED=false',
+                'core-backend','-e',f"delete process.env.FLEET_ENROLLMENT_EVENT_KEY;require('./{command}')")
     compose(root,'up','-d','--wait','--wait-timeout','180','core-backend','otlp-ingress')
     admin='http://127.0.0.1:'+settings['RESTATE_ADMIN_HOST_PORT']
-    register(admin,'http://fleet-manager:9081',{'FleetIdentityLifecycle':False})
+    register(admin,'http://fleet-manager:9081',{'FleetIdentityLifecycle':False,
+                'AgentReconciler':True,'BulkDeploymentWorkflow':True})
     register(admin,'http://core-backend:9080',{'FleetEnrollmentEvents':False,'AgentUnlinkWorkflow':False,
                 'FleetEnrollmentEventIngress':True,'FleetOperationSubmission':True})
     smoke(root,settings)

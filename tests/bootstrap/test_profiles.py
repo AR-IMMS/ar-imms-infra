@@ -18,7 +18,8 @@ class ProfileTests(unittest.TestCase):
         for arguments in ([], ['setup'], ['up']):
             with self.subTest(arguments=arguments), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                settings = {key: '.' for key in ('CORE_BUILD_CONTEXT', 'FLEET_BUILD_CONTEXT', 'TELEMETRY_BUILD_CONTEXT')}
+                settings = {key: '.' for key in ('CORE_BUILD_CONTEXT', 'FLEET_BUILD_CONTEXT')}
+                settings['INGRESS_BUILD_CONTEXT'] = 'https://example.com/agent.git#' + 'a' * 40
                 settings['CORE_API_HOST_PORT'] = '8000'
                 (root / 'deploy').mkdir()
                 with patch.object(sys, 'argv', ['bootstrap.py', *arguments]), \
@@ -35,6 +36,33 @@ class ProfileTests(unittest.TestCase):
                 pki.assert_called_once_with(root, settings, None, True)
                 signing.assert_called_once_with(root, settings, True)
                 start.assert_called_once_with(root, settings, {}, {})
+
+    def test_ingress_context_accepts_local_checkout_and_rejects_unpinned_remote(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'deploy').mkdir()
+            dockerfile = root / 'ingress/infra/observability/otlp-ingress/Dockerfile'
+            dockerfile.parent.mkdir(parents=True)
+            dockerfile.touch()
+            settings = {'CORE_BUILD_CONTEXT': '.', 'FLEET_BUILD_CONTEXT': '.',
+                        'INGRESS_BUILD_CONTEXT': '../ingress'}
+            bootstrap.validate_build_contexts(root, settings)
+            for context in ('https://example.com/agent.git#main',
+                            'https://example.com/agent.git',
+                            '../missing'):
+                with self.subTest(context=context), self.assertRaises(bootstrap.BootstrapError):
+                    bootstrap.validate_build_contexts(root, {**settings, 'INGRESS_BUILD_CONTEXT': context})
+
+    def test_remote_ingress_build_uses_docker_git_context(self):
+        import deployment
+        root = Path('/infra')
+        context = 'https://example.com/agent.git#' + 'a' * 40
+        with patch.object(deployment, 'run') as run:
+            deployment.build_ingress(root, {'INGRESS_BUILD_CONTEXT': context}, 'ingress:test')
+        run.assert_called_once_with(
+            ['docker', 'build', '-t', 'ingress:test', '-f',
+             'infra/observability/otlp-ingress/Dockerfile', context],
+            cwd=root / 'deploy')
 
     def test_normal_down_preserves_volumes(self):
         root = Path('/infra')

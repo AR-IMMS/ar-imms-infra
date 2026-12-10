@@ -2,6 +2,7 @@
 """Single local bootstrap entrypoint for Windows and Ubuntu."""
 import argparse
 import os
+import re
 import secrets
 import shutil
 import sys
@@ -61,6 +62,18 @@ def signing(root, settings, existing):
     write_private(root,path.with_name('signing-public.pem'),public)
 
 
+def validate_build_contexts(root, settings):
+    for key in ('CORE_BUILD_CONTEXT', 'FLEET_BUILD_CONTEXT'):
+        if not (root / 'deploy' / settings[key]).is_dir():
+            raise BootstrapError(f'Missing sibling build context: {key}')
+    context = settings['INGRESS_BUILD_CONTEXT']
+    if context.startswith('https://'):
+        if not re.fullmatch(r'https://[^/@\s:?#]+(?::\d+)?/[^?#\s]+\.git#[0-9a-fA-F]{40}', context):
+            raise BootstrapError('INGRESS_BUILD_CONTEXT remote must be an HTTPS Git URL pinned to a full commit SHA')
+    elif not (root / 'deploy' / context / 'infra/observability/otlp-ingress/Dockerfile').is_file():
+        raise BootstrapError('Missing ingress Dockerfile in INGRESS_BUILD_CONTEXT')
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action',nargs='?',choices=('setup','up','down'),default='setup')
@@ -104,8 +117,7 @@ def main():
         volumes=run(['docker','volume','ls','--filter','label=com.docker.compose.project=ar-imms','--format','{{.Name}}'],capture=True)
         existing=bool(volumes.strip())
         settings,core,fleet=provision(root,existing)
-        for key in ('CORE_BUILD_CONTEXT','FLEET_BUILD_CONTEXT','TELEMETRY_BUILD_CONTEXT'):
-            if not (root/'deploy'/settings[key]).is_dir():raise BootstrapError(f'Missing sibling build context: {key}')
+        validate_build_contexts(root, settings)
         print('PASS: environment and IAM key provisioning')
         pki(root,settings,args.pki_password_file,existing)
         signing(root,settings,existing)

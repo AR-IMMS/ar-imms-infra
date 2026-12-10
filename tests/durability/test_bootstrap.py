@@ -110,6 +110,7 @@ class DurabilityLifecycleTests(unittest.TestCase):
         root = Path('/infra')
         with patch.object(durability, 'compose', return_value=b'') as compose, \
              patch.object(durability, '_identity') as identity, \
+             patch.object(durability, 'build_ingress') as build_ingress, \
              patch.object(durability, 'register') as register, \
              patch.object(durability, 'wait'), \
              patch.object(durability.ssl, 'create_default_context'):
@@ -117,13 +118,14 @@ class DurabilityLifecycleTests(unittest.TestCase):
         self.assertFalse(compose.call_args_list[0].kwargs['events'])
         self.assertFalse(compose.call_args_list[1].kwargs['events'])
         identity.assert_called_once_with(root, {})
+        build_ingress.assert_called_once_with(root, {}, 'ar-imms-local/otlp-ingress:durability')
         uris = [call.args[1] for call in register.call_args_list]
         self.assertEqual(uris, ['http://fleet-manager:9081', 'http://core-backend:9080',
                                 'http://fleet-durability-caller:19080'])
         self.assertTrue(all(call.args[0] == 'http://127.0.0.1:39070' for call in register.call_args_list))
         commands = [call.args for call in compose.call_args_list]
-        self.assertTrue(any('dist/app/commands/migrate-mongodb.js' in call for call in commands))
-        self.assertTrue(any('dist/modules/iam/scripts/seed-initial-admin.js' in call for call in commands))
+        self.assertTrue(any(any('dist/app/commands/migrate-mongodb.js' in str(arg) for arg in call) for call in commands))
+        self.assertTrue(any(any('dist/modules/iam/scripts/seed-initial-admin.js' in str(arg) for arg in call) for call in commands))
 
     def test_down_never_removes_volumes(self):
         with patch.object(durability, 'compose') as compose:
