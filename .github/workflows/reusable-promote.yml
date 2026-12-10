@@ -1,0 +1,85 @@
+name: Promote verified image
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        required: true
+        type: string
+      digest:
+        required: true
+        type: string
+      app-id:
+        required: true
+        type: string
+
+    secrets:
+      PROMOTION_APP_PRIVATE_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    name: Notify Infra of production image
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Validate promotion request
+        env:
+          SERVICE: ${{ inputs.service }}
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          set -euo pipefail
+
+          case "$SERVICE" in
+            core-backend|fleet-manager) ;;
+            *) echo "::error::Unsupported service"; exit 1 ;;
+          esac
+
+          case "$GITHUB_REF" in
+            refs/heads/main|refs/heads/dev) ;;
+            *) echo "::error::Unsupported release ref"; exit 1 ;;
+          esac
+
+          [[ "${GITHUB_REPOSITORY,,}" == "ar-imms/$SERVICE" ]]
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+
+      - name: Mint scoped Infra token
+        id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app-id }}
+          private-key: ${{ secrets.PROMOTION_APP_PRIVATE_KEY }}
+          owner: AR-IMMS
+          repositories: ar-imms-infra
+          permission-contents: write
+
+      - name: Send immutable release event
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SERVICE: ${{ inputs.service }}
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          set -euo pipefail
+
+          jq -n \
+            --arg service "$SERVICE" \
+            --arg digest "$DIGEST" \
+            --arg commit "$GITHUB_SHA" \
+            --arg ref "$GITHUB_REF" \
+            '{
+              event_type: "image-published",
+              client_payload: {
+                service: $service,
+                digest: $digest,
+                commit: $commit,
+                ref: $ref
+              }
+            }' \
+            | gh api --method POST \
+                repos/AR-IMMS/ar-imms-infra/dispatches \
+                --input -
