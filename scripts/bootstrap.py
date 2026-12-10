@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0,str(Path(__file__).resolve().parent/'lib'))
 from environment import BootstrapError, ignored, protect, provision, run, write_private, generate_pem, public_pem, read_env
-from deployment import start, smoke, frontend_smoke
+from deployment import compose, start, smoke, frontend_smoke
 from consumer import configure_repo
 from pki_reuse import validate_runtime_pki
 
@@ -63,12 +63,24 @@ def signing(root, settings, existing):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action',nargs='?',choices=('setup','up','down'),default='setup')
+    parser.add_argument('--profile',choices=('normal','durability'),default='normal')
     parser.add_argument('--pki-password-file',help='Original password file for existing PKI')
     parser.add_argument('--verify-only',action='store_true')
     parser.add_argument('--frontend-smoke',action='store_true',help='Prompt for an existing admin and test authenticated list APIs')
     parser.add_argument('--configure-repo',type=Path,help='Project existing canonical configuration into a consumer .env.local')
     args=parser.parse_args()
+    if args.profile != 'normal' or args.action == 'down':
+        if args.pki_password_file or args.verify_only or args.frontend_smoke or args.configure_repo:
+            parser.error('bootstrap options are only available for normal setup or up')
     root=canonical()
+    if args.profile == 'durability':
+        import durability
+        getattr(durability,args.action)(root)
+        return
+    if args.action == 'down':
+        compose(root,'stop')
+        return
     if args.configure_repo:
         configure_repo(root,args.configure_repo);return
     for tool in ('git','docker','openssl'):

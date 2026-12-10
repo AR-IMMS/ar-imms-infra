@@ -82,6 +82,18 @@ class ProvisionTests(unittest.TestCase):
         write_private(self.root,self.root/'deploy/env/fleet.env',render(fleet))
         with self.assertRaises(BootstrapError):provision(self.root,True)
 
+    def test_missing_operation_and_event_keys_existing_database(self):
+        _,core,fleet=provision(self.root)
+        core.pop('FLEET_OPERATION_SUBMISSION_KEY')
+        write_private(self.root,self.root/'deploy/env/core.env',render(core))
+        with self.assertRaises(BootstrapError):provision(self.root,True)
+        core['FLEET_OPERATION_SUBMISSION_KEY']='a'*64
+        core.pop('FLEET_ENROLLMENT_EVENT_KEY')
+        fleet.pop('FLEET_ENROLLMENT_EVENT_KEY')
+        write_private(self.root,self.root/'deploy/env/core.env',render(core))
+        write_private(self.root,self.root/'deploy/env/fleet.env',render(fleet))
+        with self.assertRaises(BootstrapError):provision(self.root,True)
+
     def test_consumer_projection_preserves_developer_setting(self):
         provision(self.root);repo=Path(self.temp.name)/'core';init(repo)
         (repo/'.gitignore').write_text('.env.local\n')
