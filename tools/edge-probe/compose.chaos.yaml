@@ -20,6 +20,7 @@ services:
       EDGE_WORKER_CPU_WORK_MS: "5"
       EDGE_SANDBOX_DIR: /sandbox
       EDGE_QUOTA_DIR: /sandbox/quota
+      EDGE_LOG_FILE: ${EDGE_LOG_DIR:-/tmp/arimms-demo}/worker.log
     ports:
       - "127.0.0.1:19091:9091"
     volumes:
@@ -35,6 +36,7 @@ services:
       EDGE_WORKER_POOL_ACQUIRE_TIMEOUT: 250ms
       EDGE_WORKER_TIMEOUT: 3s
       EDGE_WORKER_RETRIES: "2"
+      EDGE_LOG_FILE: ${EDGE_LOG_DIR:-/tmp/arimms-demo}/gateway.log
     ports:
       - "127.0.0.1:18085:8080"
     depends_on:
