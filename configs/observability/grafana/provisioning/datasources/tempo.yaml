@@ -18,6 +18,19 @@ datasources:
             value: service
           - key: host.name
             value: host_name
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: '-1m'
+        spanEndTimeShift: '1m'
+        filterByTraceID: true
+        filterBySpanID: false
+        tags:
+          - key: service.name
+            value: service_name
+          - key: host.name
+            value: host_name
+          - key: agent_id
+            value: agent_id
       serviceMap:
         datasourceUid: prometheus
       nodeGraph:

@@ -49,6 +49,11 @@ exporters:
   otlp_http/tempo:
     endpoint: http://tempo:4318
 
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+    tls:
+      insecure: true
+
 service:
   telemetry:
     metrics:
@@ -92,3 +97,19 @@ service:
         - resource/platform
         - batch
       exporters: [otlp_http/tempo]
+
+    logs/managed:
+      receivers: [otlp/managed]
+      processors:
+        - memory_limiter
+        - resource/managed
+        - batch
+      exporters: [otlphttp/loki]
+
+    logs/platform:
+      receivers: [otlp/platform]
+      processors:
+        - memory_limiter
+        - resource/platform
+        - batch
+      exporters: [otlphttp/loki]
