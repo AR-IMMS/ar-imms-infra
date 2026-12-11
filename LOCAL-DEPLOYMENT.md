@@ -73,6 +73,18 @@ docker compose @dc stop
 
 Restart using bootstrap. Never use `down -v`, global prune, or mix durability/production overlays into this command. Existing durability instructions remain separate. This automation is local-only; production requires its own deployment-specific secret and certificate management.
 
+## Ticket + Zammad profile (`PROFILE=ticket`)
+
+To start the normal stack with a self-contained local Zammad instance and Core's Ticket APIs enabled (`TICKET_API_ENABLED=true`):
+
+```powershell
+make setup PROFILE=ticket
+make up PROFILE=ticket
+make down PROFILE=ticket
+```
+
+This adds `deploy/compose.ticket.yaml` (PostgreSQL, Redis, Memcached, Zammad Rails/Scheduler/Websocket/Nginx on an internal `zammad-private` network, plus `ticket-evidence` volume ownership init) and provisions `deploy/env/ticket.env` (gitignored) with an auto-seeded `AR-IMMS-P0` group, `arimms_business_owner` Ticket attribute, service/customer users, API token, and evidence signing key. `make up` (`PROFILE=normal`) and `PROFILE=durability` are unaffected.
+
 ## Verification and frontend handoff
 
 ```powershell

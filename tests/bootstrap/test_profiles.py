@@ -92,6 +92,54 @@ class ProfileTests(unittest.TestCase):
                 bootstrap.main()
             getattr(profile, action).assert_called_once_with(root)
 
+    def test_ticket_actions_route_to_profile(self):
+        root = Path('/infra')
+        profile = types.SimpleNamespace(**{name: Mock() for name in ('setup', 'up', 'down')})
+        for action in ('setup', 'up'):
+            with self.subTest(action=action), \
+                 patch.object(sys, 'argv', ['bootstrap.py', action, '--profile', 'ticket']), \
+                 patch.object(bootstrap, 'canonical', return_value=root), \
+                 patch.dict(sys.modules, {'ticket': profile}):
+                bootstrap.main()
+            mock_fn = getattr(profile, action)
+            mock_fn.assert_called_once()
+            self.assertEqual(mock_fn.call_args.args[0], root)
+            self.assertIs(mock_fn.call_args.args[1].pki, bootstrap.pki)
+            self.assertIs(mock_fn.call_args.args[1].signing, bootstrap.signing)
+            self.assertIs(mock_fn.call_args.args[1].validate_build_contexts, bootstrap.validate_build_contexts)
+            self.assertEqual(mock_fn.call_args.kwargs, {'pki_password_file': None})
+            mock_fn.reset_mock()
+        with patch.object(sys, 'argv', ['bootstrap.py', 'down', '--profile', 'ticket']), \
+             patch.object(bootstrap, 'canonical', return_value=root), \
+             patch.dict(sys.modules, {'ticket': profile}):
+            bootstrap.main()
+        profile.down.assert_called_once_with(root)
+
+    def test_ticket_env_provisioning_generates_and_preserves_secrets(self):
+        import ticket
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'deploy/env').mkdir(parents=True)
+            (root / 'deploy/env/ticket.env.example').write_text(
+                'ZAMMAD_POSTGRES_USER=zammad\nZAMMAD_POSTGRES_PASSWORD=\nTICKET_EVIDENCE_SIGNING_KEY=\n',
+                encoding='utf-8',
+            )
+            with patch.object(ticket, 'ignored'), patch.object(ticket, 'write_private') as write_priv:
+                first = ticket._provision_ticket_env(root, existing=False)
+                self.assertTrue(first['ZAMMAD_POSTGRES_PASSWORD'])
+                self.assertGreaterEqual(len(first['TICKET_EVIDENCE_SIGNING_KEY']), 32)
+                write_priv.assert_called_once()
+
+                (root / 'deploy/env/ticket.env').write_text(
+                    f"ZAMMAD_POSTGRES_USER=zammad\n"
+                    f"ZAMMAD_POSTGRES_PASSWORD={first['ZAMMAD_POSTGRES_PASSWORD']}\n"
+                    f"TICKET_EVIDENCE_SIGNING_KEY={first['TICKET_EVIDENCE_SIGNING_KEY']}\n",
+                    encoding='utf-8',
+                )
+                second = ticket._provision_ticket_env(root, existing=True)
+                self.assertEqual(second['ZAMMAD_POSTGRES_PASSWORD'], first['ZAMMAD_POSTGRES_PASSWORD'])
+                self.assertEqual(second['TICKET_EVIDENCE_SIGNING_KEY'], first['TICKET_EVIDENCE_SIGNING_KEY'])
+
     def test_legacy_configure_repo_option(self):
         root = Path('/infra')
         with patch.object(sys, 'argv', ['bootstrap.py', '--configure-repo', 'consumer']), \

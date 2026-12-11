@@ -1,0 +1,170 @@
+# Self-contained Ticket + Zammad overlay on the normal stack (`make up PROFILE=ticket`).
+# Never combine with durability or production overlays.
+services:
+  zammad-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
+      POSTGRES_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
+      POSTGRES_PASSWORD: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
+    volumes:
+      - zammad-postgres-data:/var/lib/postgresql/data
+    networks: [zammad-private]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  zammad-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - zammad-redis-data:/data
+    networks: [zammad-private]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  zammad-memcached:
+    image: memcached:1.6-alpine
+    restart: unless-stopped
+    command: [memcached, '-m', '128']
+    networks: [zammad-private]
+
+  zammad-init:
+    image: ${ZAMMAD_IMAGE:-ghcr.io/zammad/zammad:7.2.2-0048}
+    command: [zammad-init]
+    restart: on-failure
+    depends_on:
+      zammad-postgres: {condition: service_healthy}
+      zammad-redis: {condition: service_healthy}
+      zammad-memcached: {condition: service_started}
+    environment:
+      POSTGRES_HOST: zammad-postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
+      POSTGRES_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
+      REDIS_URL: redis://zammad-redis:6379
+      MEMCACHED_SERVERS: zammad-memcached:11211
+      ZAMMAD_SAFE_MODE: 'true'
+    volumes:
+      - zammad-storage:/opt/zammad/storage
+      - zammad-tmp:/opt/zammad/tmp
+    networks: [zammad-private]
+
+  zammad-railsserver:
+    image: ${ZAMMAD_IMAGE:-ghcr.io/zammad/zammad:7.2.2-0048}
+    command: [zammad-railsserver]
+    restart: unless-stopped
+    depends_on:
+      zammad-init: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_HOST: zammad-postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
+      POSTGRES_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
+      REDIS_URL: redis://zammad-redis:6379
+      MEMCACHED_SERVERS: zammad-memcached:11211
+      ZAMMAD_SAFE_MODE: 'true'
+    volumes:
+      - zammad-storage:/opt/zammad/storage
+      - zammad-tmp:/opt/zammad/tmp
+    networks: [zammad-private]
+
+  zammad-scheduler:
+    image: ${ZAMMAD_IMAGE:-ghcr.io/zammad/zammad:7.2.2-0048}
+    command: [zammad-scheduler]
+    restart: unless-stopped
+    depends_on:
+      zammad-init: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_HOST: zammad-postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
+      POSTGRES_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
+      REDIS_URL: redis://zammad-redis:6379
+      MEMCACHED_SERVERS: zammad-memcached:11211
+      ZAMMAD_SAFE_MODE: 'true'
+    volumes:
+      - zammad-storage:/opt/zammad/storage
+      - zammad-tmp:/opt/zammad/tmp
+    networks: [zammad-private]
+
+  zammad-websocket:
+    image: ${ZAMMAD_IMAGE:-ghcr.io/zammad/zammad:7.2.2-0048}
+    command: [zammad-websocket]
+    restart: unless-stopped
+    depends_on:
+      zammad-init: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_HOST: zammad-postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
+      POSTGRES_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
+      POSTGRES_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
+      REDIS_URL: redis://zammad-redis:6379
+      MEMCACHED_SERVERS: zammad-memcached:11211
+      ZAMMAD_SAFE_MODE: 'true'
+    volumes:
+      - zammad-storage:/opt/zammad/storage
+      - zammad-tmp:/opt/zammad/tmp
+    networks: [zammad-private]
+
+  zammad-nginx:
+    image: ${ZAMMAD_IMAGE:-ghcr.io/zammad/zammad:7.2.2-0048}
+    command: [zammad-nginx]
+    restart: unless-stopped
+    depends_on:
+      zammad-railsserver: {condition: service_started}
+      zammad-websocket: {condition: service_started}
+    environment:
+      NGINX_PORT: '8080'
+      ZAMMAD_RAILSSERVER_HOST: zammad-railsserver
+      ZAMMAD_RAILSSERVER_PORT: '3000'
+      ZAMMAD_WEBSOCKET_HOST: zammad-websocket
+      ZAMMAD_WEBSOCKET_PORT: '6042'
+    networks: [zammad-private]
+
+  ticket-evidence-init:
+    image: alpine:3.21
+    command:
+      - sh
+      - -c
+      - chown -R 65532:65532 /var/lib/arimms/ticket-evidence && chmod 0700 /var/lib/arimms/ticket-evidence
+    volumes:
+      - ticket-evidence:/var/lib/arimms/ticket-evidence
+
+  core-backend:
+    env_file: [./env/core.env, ./env/ticket.env]
+    environment:
+      TICKET_API_ENABLED: 'true'
+      ZAMMAD_BASE_URL: http://zammad-nginx:8080
+      ZAMMAD_PRIVATE_HTTP_ORIGIN: http://zammad-nginx:8080
+      TICKET_EVIDENCE_DIRECTORY: /var/lib/arimms/ticket-evidence
+    volumes:
+      - ticket-evidence:/var/lib/arimms/ticket-evidence
+    depends_on:
+      mongodb: {condition: service_healthy}
+      fleet-manager: {condition: service_started}
+      zammad-nginx: {condition: service_started}
+      ticket-evidence-init: {condition: service_completed_successfully}
+    networks: [application, platform-telemetry, zammad-private]
+
+networks:
+  zammad-private:
+    internal: true
+
+volumes:
+  zammad-postgres-data: {}
+  zammad-redis-data: {}
+  zammad-storage: {}
+  zammad-tmp: {}
+  ticket-evidence: {}
