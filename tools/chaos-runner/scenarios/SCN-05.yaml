@@ -1,0 +1,55 @@
+apiVersion: chaos.ar-imms/v1
+kind: Scenario
+metadata:
+  id: SCN-05
+  name: Thermal Throttling
+  description: Runs sustained multi-threaded FMA/SHA compute on thermal-capable physical hosts to elevate sensor temperatures.
+
+timeline:
+  full:      { baseline: 10m, fault: 6m, recovery: 5m }
+  fast-demo: { baseline: 60s, fault: 90s, recovery: 60s }
+
+load:
+  baseline:
+    shape: sine
+    base_rps: 4
+    amplitude_rps: 2
+    period: 120s
+    concurrency: 4
+    fail_rate: 0.02
+    ping_ratio: 0.1
+  fault:
+    shape: sine
+    base_rps: 4
+    amplitude_rps: 2
+    period: 120s
+    concurrency: 4
+    fail_rate: 0.02
+    ping_ratio: 0.1
+
+faults:
+  - id: thermal-load
+    type: host_thermal_load
+    target:
+      kind: host
+      match_labels: { role: host }
+      match_expressions:
+        - { key: tags, operator: Contains, values: [thermal-capable] }
+      pick: all
+      min_matches: 1
+    params:
+      threads: all
+      min_delta_c: 2.0
+    verify:
+      timeout: 45s
+      interval: 3s
+
+ground_truth:
+  root_cause: { kind: host, match_labels: { role: host } }
+  affected:   [{ kind: container, match_labels: { role: worker } }]
+  expected_symptoms: [package_temp_high, fan_rpm_max, cpu_clock_throttled]
+  remediable_by: [reduce_host_load, inspect_cooling, migrate_workload]
+
+health_gate:
+  profile: thermal
+  cooldown_check: true

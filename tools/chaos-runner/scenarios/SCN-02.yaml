@@ -1,0 +1,62 @@
+apiVersion: chaos.ar-imms/v1
+kind: Scenario
+metadata:
+  id: SCN-02
+  name: Memory Leak and OOMKill
+  description: Caps worker memory at 64 MiB and triggers a persistent progressive leak until kernel OOMKill and restart.
+
+timeline:
+  full:      { baseline: 10m, fault: 6m, recovery: 5m }
+  fast-demo: { baseline: 60s, fault: 90s, recovery: 60s }
+
+load:
+  baseline:
+    shape: sine
+    base_rps: 4
+    amplitude_rps: 2
+    period: 120s
+    concurrency: 4
+    fail_rate: 0.02
+    ping_ratio: 0.2
+  fault:
+    shape: constant
+    base_rps: 6
+    concurrency: 4
+    fail_rate: 0.0
+    ping_ratio: 0.2
+
+faults:
+  - id: mem-cap
+    type: container_memory_limit
+    target:
+      kind: container
+      match_labels: { role: worker }
+      min_matches: 1
+    params:
+      memory: 64Mi
+    verify:
+      timeout: 20s
+      interval: 2s
+
+  - id: leak
+    type: worker_memory_leak
+    start_after: 5s
+    target:
+      kind: container
+      match_labels: { role: worker }
+      min_matches: 1
+    params:
+      rate_mib_s: 2.0
+      persist: true
+    verify:
+      timeout: 60s
+      interval: 2s
+
+ground_truth:
+  root_cause: { kind: container, match_labels: { role: worker } }
+  affected:   [{ kind: container, match_labels: { role: gateway } }]
+  expected_symptoms: [worker_oomkilled, worker_restart, gateway_502_503_intermittent]
+  remediable_by: [raise_memory_limit, fix_leak_and_redeploy, restart_container]
+
+health_gate:
+  profile: default

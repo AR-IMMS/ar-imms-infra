@@ -2,15 +2,19 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
+	"github.com/AR-IMMS/ar-imms-infra/tools/edge-probe/internal/pool"
 	"github.com/AR-IMMS/ar-imms-infra/tools/edge-probe/internal/probe"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -25,8 +29,14 @@ func main() {
 
 	otlpEndpoint := envOr("OTEL_EXPORTER_OTLP_ENDPOINT", "http://host.docker.internal:4318")
 	workerURL := envOr("EDGE_WORKER_URL", "http://edge-worker:8081/work")
+	workerPingURL := envOr("EDGE_WORKER_PING_URL", pool.DeriveWorkerPingURL(workerURL))
 	logPath := envOr("EDGE_LOG_FILE", "/var/log/arimms-demo/gateway.log")
 	listenAddr := envOr("EDGE_LISTEN_ADDR", ":8080")
+
+	poolSize := parseIntOr(os.Getenv("EDGE_WORKER_POOL_SIZE"), 0)
+	acquireTimeout := parseDurationOr(os.Getenv("EDGE_WORKER_POOL_ACQUIRE_TIMEOUT"), 250*time.Millisecond)
+	workerTimeout := parseDurationOr(os.Getenv("EDGE_WORKER_TIMEOUT"), 5*time.Second)
+	maxRetries := parseIntOr(os.Getenv("EDGE_WORKER_RETRIES"), 0)
 
 	tp, err := probe.InitTracer(ctx, "edge-gateway", otlpEndpoint)
 	if err != nil {
@@ -40,16 +50,25 @@ func main() {
 	}
 	defer func() { _ = logger.Close() }()
 
-	tracer := otel.Tracer("edge-gateway")
-	client := &http.Client{Timeout: 5 * time.Second}
+	transport := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   2 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		IdleConnTimeout: 30 * time.Second,
+	}
+	if poolSize > 0 {
+		transport.MaxConnsPerHost = poolSize
+		transport.MaxIdleConnsPerHost = poolSize
+	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, "ok")
-	})
-	mux.HandleFunc("/api/order", func(w http.ResponseWriter, r *http.Request) {
-		spanCtx, span := tracer.Start(r.Context(), "HTTP "+r.Method+" /api/order",
+	tracer := otel.Tracer("edge-gateway")
+	client := &http.Client{Timeout: workerTimeout, Transport: transport}
+	workerPool := pool.New(poolSize)
+
+	callWorker := func(w http.ResponseWriter, r *http.Request, method, downstreamBase, okBody string, forwardFail bool) {
+		spanCtx, span := tracer.Start(r.Context(), "HTTP "+r.Method+" "+r.URL.Path,
 			trace.WithSpanKind(trace.SpanKindServer),
 			trace.WithAttributes(
 				attribute.String("http.method", r.Method),
@@ -58,26 +77,65 @@ func main() {
 		)
 		defer span.End()
 
-		target := workerURL
-		if r.URL.Query().Get("fail") == "true" {
-			target += "?fail=true"
-		}
-		outReq, err := http.NewRequestWithContext(spanCtx, http.MethodPost, target, nil)
+		wait, inUse, err := workerPool.Acquire(spanCtx, acquireTimeout)
+		span.SetAttributes(
+			attribute.Int64("pool.wait_ms", wait.Milliseconds()),
+			attribute.Int("pool.in_use", inUse),
+			attribute.Int("pool.capacity", workerPool.Capacity()),
+		)
 		if err != nil {
+			status := http.StatusServiceUnavailable
+			msg := "worker pool exhausted"
+			if !errors.Is(err, pool.ErrExhausted) {
+				msg = "request cancelled while waiting for worker pool"
+			}
 			span.RecordError(err)
-			span.SetStatus(codes.Error, err.Error())
-			http.Error(w, "build worker request failed", http.StatusInternalServerError)
+			span.SetStatus(codes.Error, msg)
+			span.SetAttributes(attribute.Int("http.status_code", status))
+			logger.Log(spanCtx, "error", msg, "", map[string]any{
+				"status":       status,
+				"pool_wait_ms": wait.Milliseconds(),
+				"pool_in_use":  inUse,
+			})
+			http.Error(w, msg, status)
 			return
 		}
-		otel.GetTextMapPropagator().Inject(spanCtx, propagation.HeaderCarrier(outReq.Header))
+		defer workerPool.Release()
 
-		resp, err := client.Do(outReq)
+		target := downstreamBase
+		if forwardFail && r.URL.Query().Get("fail") == "true" {
+			target += "?fail=true"
+		}
+
+		resp, retries, err := pool.DoWithRetry(spanCtx, client, func(c context.Context) (*http.Request, error) {
+			outReq, reqErr := http.NewRequestWithContext(c, method, target, nil)
+			if reqErr != nil {
+				return nil, reqErr
+			}
+			otel.GetTextMapPropagator().Inject(c, propagation.HeaderCarrier(outReq.Header))
+			return outReq, nil
+		}, maxRetries, func(attempt int, retryErr error) {
+			span.AddEvent("http.retry", trace.WithAttributes(
+				attribute.Int("retry.attempt", attempt),
+				attribute.String("retry.error", retryErr.Error()),
+			))
+		})
+		if retries > 0 {
+			span.SetAttributes(attribute.Int("http.resend_count", retries))
+		}
 		if err != nil {
+			status := http.StatusBadGateway
+			if pool.IsTimeout(err) {
+				status = http.StatusGatewayTimeout
+			}
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
-			span.SetAttributes(attribute.Int("http.status_code", http.StatusBadGateway))
-			logger.Log(spanCtx, "error", fmt.Sprintf("worker call failed: %v", err), "", map[string]any{"status": http.StatusBadGateway})
-			http.Error(w, "worker unavailable", http.StatusBadGateway)
+			span.SetAttributes(attribute.Int("http.status_code", status))
+			logger.Log(spanCtx, "error", fmt.Sprintf("worker call failed: %v", err), "", map[string]any{
+				"status":  status,
+				"retries": retries,
+			})
+			http.Error(w, "worker unavailable", status)
 			return
 		}
 		defer resp.Body.Close()
@@ -91,9 +149,25 @@ func main() {
 			return
 		}
 		span.SetStatus(codes.Ok, "")
-		logger.Log(spanCtx, "info", "order processed", "", map[string]any{"status": http.StatusOK})
+		logger.Log(spanCtx, "info", "downstream request completed", "", map[string]any{
+			"status":       http.StatusOK,
+			"pool_wait_ms": wait.Milliseconds(),
+			"retries":      retries,
+		})
 		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"status":"ok"}`)
+		_, _ = io.WriteString(w, okBody)
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, "ok")
+	})
+	mux.HandleFunc("/api/order", func(w http.ResponseWriter, r *http.Request) {
+		callWorker(w, r, http.MethodPost, workerURL, `{"status":"ok"}`, true)
+	})
+	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
+		callWorker(w, r, http.MethodGet, workerPingURL, `{"ok":true}`, false)
 	})
 
 	srv := &http.Server{Addr: listenAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
@@ -103,6 +177,8 @@ func main() {
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
 	}()
+	log.Printf("edge-gateway started: listen=%s worker=%s pool_size=%d timeout=%s retries=%d",
+		listenAddr, workerURL, poolSize, workerTimeout, maxRetries)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("edge-gateway serve: %v", err)
 	}
@@ -111,6 +187,26 @@ func main() {
 func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
+	}
+	return fallback
+}
+
+func parseIntOr(raw string, fallback int) int {
+	if raw == "" {
+		return fallback
+	}
+	if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
+		return n
+	}
+	return fallback
+}
+
+func parseDurationOr(raw string, fallback time.Duration) time.Duration {
+	if raw == "" {
+		return fallback
+	}
+	if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+		return d
 	}
 	return fallback
 }

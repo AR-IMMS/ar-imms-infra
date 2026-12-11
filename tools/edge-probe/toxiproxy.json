@@ -1,0 +1,8 @@
+[
+  {
+    "name": "edge-worker",
+    "listen": "0.0.0.0:18081",
+    "upstream": "edge-worker:8081",
+    "enabled": true
+  }
+]

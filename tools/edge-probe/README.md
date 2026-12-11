@@ -17,6 +17,22 @@ Ensure the host `ar-imms-otelcol` binds `otlpreceiver` HTTP on `127.0.0.1:4318` 
 docker compose -f compose.edge-workload.yaml up -d --build
 ```
 
+## Chaos Engineering Overlay (`compose.chaos.yaml`)
+
+For fault-injection runs with `tools/chaos-runner`, layer `compose.chaos.yaml` on top of the base compose file:
+
+```bash
+docker compose -f compose.edge-workload.yaml -f compose.chaos.yaml up -d --build
+```
+
+What the overlay enables (all control ports bound strictly to `127.0.0.1`):
+- **`toxiproxy`** (`127.0.0.1:18474`): sits between `edge-gateway` and `edge-worker` (`toxiproxy:18081 -> edge-worker:8081`) so `SCN-04` network degradation affects only worker RPC traffic.
+- **`edge-worker`** (`127.0.0.1:19091`): enables `ENABLE_CHAOS_HOOKS=true` on `:9091`, adds `5ms` CPU hashing work per `/work` call (`EDGE_WORKER_CPU_WORK_MS=5`), and mounts `/sandbox` (`edge-chaos-sandbox` volume) + `/sandbox/quota` (`8m` `tmpfs` for real `ENOSPC` in `SCN-03`).
+- **`edge-gateway`** (`127.0.0.1:18085`): enables a bounded downstream pool (`EDGE_WORKER_POOL_SIZE=4`, `250ms` acquire timeout, `3s` worker timeout, `2` connection retries) and `/api/ping` for `SCN-06`.
+- **`edge-loadgen`** (`127.0.0.1:18090`): enables dynamic load profile control via `GET/PUT/DELETE /control/profile`.
+
+Without `compose.chaos.yaml`, `ENABLE_CHAOS_HOOKS` defaults to `false`, the worker chaos routes are disabled, and all services preserve their baseline behavior.
+
 ## 6-Step E2E Verification Checklist (Zero-Backdoor)
 
 1. **Remote Rollout:** Create and assign a revision from `local-otlp-traces-logs` + `host-logs-linux-otlp` (or `host-logs-windows-otlp`) via `fleet-manager`; confirm `DESIRED -> EFFECTIVE`.

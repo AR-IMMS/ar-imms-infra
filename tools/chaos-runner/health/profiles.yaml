@@ -1,0 +1,18 @@
+profiles:
+  default:
+    timeout: 90s
+    interval: 5s
+    consecutive: 3
+    ping_samples: 10
+    ping_p95_max_ms: 300
+    ping_max_error_ratio: 0.05
+    max_temp_above_baseline_c: 3.0
+
+  thermal:
+    timeout: 5m
+    interval: 5s
+    consecutive: 3
+    ping_samples: 10
+    ping_p95_max_ms: 300
+    ping_max_error_ratio: 0.05
+    max_temp_above_baseline_c: 3.0
