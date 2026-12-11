@@ -2,15 +2,15 @@ package main
 
 import (
 	"context"
-	"io"
 	"log"
-	"math/rand/v2"
 	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/AR-IMMS/ar-imms-infra/tools/edge-probe/internal/loadgen"
 )
 
 func main() {
@@ -18,36 +18,36 @@ func main() {
 	defer stop()
 
 	target := envOr("EDGE_GATEWAY_URL", "http://edge-gateway:8080/api/order")
+	pingTarget := envOr("EDGE_GATEWAY_PING_URL", loadgen.DerivePingURL(target))
 	interval := parseDurationOr(os.Getenv("INTERVAL"), 2*time.Second)
 	failRate := parseFloatOr(os.Getenv("FAIL_RATE"), 0.05)
+	controlAddr := os.Getenv("EDGE_LOADGEN_CONTROL_ADDR")
 
-	client := &http.Client{Timeout: 5 * time.Second}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
+	boot := loadgen.BootProfileFromEnv(interval, failRate)
+	ctrl := loadgen.NewController(target, pingTarget, boot, &http.Client{Timeout: 5 * time.Second})
 
-	log.Printf("edge-loadgen started: target=%s interval=%s fail_rate=%.2f", target, interval, failRate)
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			url := target
-			if rand.Float64() < failRate {
-				url += "?fail=true"
-			}
-			req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)
-			if err != nil {
-				continue
-			}
-			resp, err := client.Do(req)
-			if err != nil {
-				log.Printf("request error: %v", err)
-				continue
-			}
-			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
-			resp.Body.Close()
+	if controlAddr != "" {
+		srv := &http.Server{
+			Addr:              controlAddr,
+			Handler:           ctrl.Handler(),
+			ReadHeaderTimeout: 5 * time.Second,
 		}
+		go func() {
+			<-ctx.Done()
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = srv.Shutdown(shutdownCtx)
+		}()
+		go func() {
+			log.Printf("edge-loadgen control plane listening on %s", controlAddr)
+			if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				log.Fatalf("edge-loadgen control serve: %v", err)
+			}
+		}()
 	}
+
+	log.Printf("edge-loadgen started: target=%s ping=%s base_rps=%.2f fail_rate=%.2f", target, pingTarget, boot.BaseRPS, boot.FailRate)
+	ctrl.Run(ctx)
 }
 
 func envOr(key, fallback string) string {
