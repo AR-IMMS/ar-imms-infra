@@ -57,3 +57,7 @@ Copy `inventory.cluster.example.yaml`, configure SSH hosts (`known_hosts` is str
 - **Run artifacts:** `runs/<run_id>/{run.json, ground-truth.jsonl, events.jsonl}`.
 - **Crash recovery:** Every fault snapshots original container/service baselines before `Inject`, writes an `fsync`'d WAL entry, and arms a detached dead-man reaper (or native TTL). On startup, `run` reconciles any dangling WAL handles automatically unless `--no-auto-recover` is set.
 - **Steady-State Health Gate:** Verifies container health, restart stability, `/api/ping` latency/error budget, clean Toxiproxy toxics, idle worker hooks, empty leases, and optional thermal cooldown before and after each experiment.
+
+## Full Verification Guide
+
+See [CHAOS-RUNNER-VERIFICATION-GUIDE.md](../../docs/CHAOS-RUNNER-VERIFICATION-GUIDE.md) for the complete step-by-step runbook covering automated `-race` tests, crash-recovery verification, Grafana annotation checks, and `telemetry-agent` correlation.
