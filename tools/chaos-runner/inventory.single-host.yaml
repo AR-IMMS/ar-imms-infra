@@ -1,0 +1,64 @@
+apiVersion: chaos.ar-imms/v1
+kind: Inventory
+metadata:
+  name: single-host
+state_dir: .chaos/state
+
+hosts:
+  - name: local
+    connection:
+      driver: local
+    agent:
+      path: ""
+    labels:
+      role: host
+      os: auto
+      tags: [physical, thermal-capable]
+    telemetry:
+      prometheus_host_label: ""
+
+containers:
+  - name: edge-worker
+    host: local
+    resolve:
+      compose_project: ar-imms-edge-probe
+      compose_service: edge-worker
+    labels:
+      role: worker
+      app: edge-probe
+    endpoints:
+      chaos: http://127.0.0.1:19091
+    network:
+      proxy: toxiproxy
+      proxy_name: edge-worker
+
+  - name: edge-gateway
+    host: local
+    resolve:
+      compose_project: ar-imms-edge-probe
+      compose_service: edge-gateway
+    labels:
+      role: gateway
+      app: edge-probe
+    endpoints:
+      health: http://127.0.0.1:18085/healthz
+      ping: http://127.0.0.1:18085/api/ping
+
+  - name: edge-loadgen
+    host: local
+    resolve:
+      compose_project: ar-imms-edge-probe
+      compose_service: edge-loadgen
+    labels:
+      role: loadgen
+      app: edge-probe
+    endpoints:
+      control: http://127.0.0.1:18090
+
+services:
+  - name: toxiproxy
+    host: local
+    labels:
+      role: netproxy
+    endpoints:
+      api: http://127.0.0.1:18474

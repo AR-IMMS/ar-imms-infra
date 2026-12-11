@@ -1,0 +1,37 @@
+apiVersion: chaos.ar-imms/v1
+kind: Scenario
+metadata:
+  id: SCN-00
+  name: Normal Baseline
+  description: Gentle cyclical load with no injected faults to capture a healthy baseline reference.
+
+timeline:
+  full:      { baseline: 10m, fault: 6m, recovery: 5m }
+  fast-demo: { baseline: 60s, fault: 90s, recovery: 60s }
+
+load:
+  baseline:
+    shape: sine
+    base_rps: 4
+    amplitude_rps: 2
+    period: 120s
+    concurrency: 4
+    fail_rate: 0.02
+    ping_ratio: 0.2
+  fault:
+    shape: sine
+    base_rps: 4
+    amplitude_rps: 2
+    period: 120s
+    concurrency: 4
+    fail_rate: 0.02
+    ping_ratio: 0.2
+
+faults: []
+
+ground_truth:
+  expected_symptoms: []
+  remediable_by: []
+
+health_gate:
+  profile: default
