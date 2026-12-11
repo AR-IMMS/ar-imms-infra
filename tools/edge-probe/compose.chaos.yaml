@@ -1,0 +1,53 @@
+services:
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    restart: unless-stopped
+    mem_limit: 32m
+    command: ["-host=0.0.0.0", "-port=8474", "-config=/etc/toxiproxy/toxiproxy.json"]
+    volumes:
+      - ./toxiproxy.json:/etc/toxiproxy/toxiproxy.json:ro
+    ports:
+      - "127.0.0.1:18474:8474"
+    depends_on:
+      edge-worker:
+        condition: service_healthy
+
+  edge-worker:
+    mem_limit: 96m
+    environment:
+      ENABLE_CHAOS_HOOKS: "true"
+      EDGE_CHAOS_ADDR: ":9091"
+      EDGE_WORKER_CPU_WORK_MS: "5"
+      EDGE_SANDBOX_DIR: /sandbox
+      EDGE_QUOTA_DIR: /sandbox/quota
+    ports:
+      - "127.0.0.1:19091:9091"
+    volumes:
+      - edge-chaos-sandbox:/sandbox
+    tmpfs:
+      - /sandbox/quota:rw,size=8m,mode=1777
+
+  edge-gateway:
+    environment:
+      EDGE_WORKER_URL: http://toxiproxy:18081/work
+      EDGE_WORKER_PING_URL: http://toxiproxy:18081/ping
+      EDGE_WORKER_POOL_SIZE: "4"
+      EDGE_WORKER_POOL_ACQUIRE_TIMEOUT: 250ms
+      EDGE_WORKER_TIMEOUT: 3s
+      EDGE_WORKER_RETRIES: "2"
+    ports:
+      - "127.0.0.1:18080:8080"
+    depends_on:
+      edge-worker:
+        condition: service_healthy
+      toxiproxy:
+        condition: service_started
+
+  edge-loadgen:
+    environment:
+      EDGE_LOADGEN_CONTROL_ADDR: ":8090"
+    ports:
+      - "127.0.0.1:18090:8090"
+
+volumes:
+  edge-chaos-sandbox: {}
