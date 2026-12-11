@@ -123,6 +123,19 @@ func (f *Fake) WaiterCount() int {
 	return count
 }
 
+// TickerCount returns the number of active non-stopped tickers.
+func (f *Fake) TickerCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	count := 0
+	for _, tk := range f.tickers {
+		if !tk.stopped {
+			count++
+		}
+	}
+	return count
+}
+
 // After returns a channel that fires when the fake clock reaches Now()+d.
 func (f *Fake) After(d time.Duration) <-chan time.Time {
 	ch := make(chan time.Time, 1)
