@@ -6,6 +6,7 @@ import re
 import secrets
 import shutil
 import sys
+import types
 from pathlib import Path
 
 sys.path.insert(0,str(Path(__file__).resolve().parent/'lib'))
@@ -77,19 +78,33 @@ def validate_build_contexts(root, settings):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action',nargs='?',choices=('setup','up','down'),default='setup')
-    parser.add_argument('--profile',choices=('normal','durability'),default='normal')
+    parser.add_argument('--profile',choices=('normal','durability','ticket'),default='normal')
     parser.add_argument('--pki-password-file',help='Original password file for existing PKI')
     parser.add_argument('--verify-only',action='store_true')
     parser.add_argument('--frontend-smoke',action='store_true',help='Prompt for an existing admin and test authenticated list APIs')
     parser.add_argument('--configure-repo',type=Path,help='Project existing canonical configuration into a consumer .env.local')
     args=parser.parse_args()
-    if args.profile != 'normal' or args.action == 'down':
+    if args.profile == 'durability' or args.action == 'down':
         if args.pki_password_file or args.verify_only or args.frontend_smoke or args.configure_repo:
-            parser.error('bootstrap options are only available for normal setup or up')
+            parser.error('bootstrap options are only available for normal/ticket setup or up')
+    if args.profile == 'ticket' and (args.verify_only or args.frontend_smoke or args.configure_repo):
+        parser.error('--verify-only, --frontend-smoke, and --configure-repo are only available for normal profile')
     root=canonical()
     if args.profile == 'durability':
         import durability
         getattr(durability,args.action)(root)
+        return
+    if args.profile == 'ticket':
+        import ticket
+        if args.action == 'down':
+            ticket.down(root)
+        else:
+            helpers = types.SimpleNamespace(
+                validate_build_contexts=validate_build_contexts,
+                pki=pki,
+                signing=signing,
+            )
+            getattr(ticket,args.action)(root, helpers, pki_password_file=args.pki_password_file)
         return
     if args.action == 'down':
         compose(root,'stop')
