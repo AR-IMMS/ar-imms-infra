@@ -11,7 +11,9 @@ import (
 	"github.com/AR-IMMS/ar-imms-infra/tools/chaos-runner/internal/inventory"
 )
 
-// ContainerCPUThrottle limits container CPU quota via `docker update --cpus`.
+const defaultCPUPeriodUS = int64(100000)
+
+// ContainerCPUThrottle limits container CPU quota via `docker update --cpu-quota/--cpu-period`.
 type ContainerCPUThrottle struct{}
 
 type cpuThrottleState struct {
@@ -36,12 +38,13 @@ func (ContainerCPUThrottle) Validate(params map[string]any, target inventory.Tar
 
 func (ContainerCPUThrottle) Plan(target inventory.TargetRef, params map[string]any) ([]fault.PlannedAction, error) {
 	cpus, _ := fault.ParamFloat(params, "cpus", 0.15)
+	quota := cpuQuotaFromCores(cpus, defaultCPUPeriodUS)
 	return []fault.PlannedAction{
 		{
 			Driver:      "docker",
 			Host:        target.Host,
-			Description: fmt.Sprintf("throttle %s CPU to %.2f cores", target.Name, cpus),
-			Argv:        []string{"docker", "update", "--cpus", strconv.FormatFloat(cpus, 'f', -1, 64), target.Name},
+			Description: fmt.Sprintf("throttle %s CPU to %.2f cores (quota=%d period=%d)", target.Name, cpus, quota, defaultCPUPeriodUS),
+			Argv:        []string{"docker", "update", "--cpu-quota", strconv.FormatInt(quota, 10), "--cpu-period", strconv.FormatInt(defaultCPUPeriodUS, 10), target.Name},
 		},
 	}, nil
 }
@@ -81,7 +84,12 @@ func (ContainerCPUThrottle) Inject(ctx context.Context, env fault.Env, h *fault.
 	if cpus <= 0 {
 		cpus, _ = fault.ParamFloat(h.Params, "cpus", 0.15)
 	}
-	return env.Docker(h.Target.Host).Update(ctx, st.ContainerID, driver.UpdateResources{CPUs: &cpus})
+	period := defaultCPUPeriodUS
+	quota := cpuQuotaFromCores(cpus, period)
+	return env.Docker(h.Target.Host).Update(ctx, st.ContainerID, driver.UpdateResources{
+		CPUQuota:  &quota,
+		CPUPeriod: &period,
+	})
 }
 
 func (ContainerCPUThrottle) Verify(ctx context.Context, env fault.Env, h *fault.Handle) (fault.Evidence, error) {
@@ -134,7 +142,7 @@ func (ContainerCPUThrottle) TTL(h *fault.Handle) fault.TTLSpec {
 			argv = append(argv, "--cpu-period", strconv.FormatInt(st.OrigHostCfg.CPUPeriod, 10))
 		}
 	} else {
-		argv = append(argv, "--cpus", "0")
+		argv = append(argv, "--cpu-quota", "-1")
 	}
 	if st.OrigHostCfg.CpusetCPUs != "" {
 		argv = append(argv, "--cpuset-cpus", st.OrigHostCfg.CpusetCPUs)
@@ -156,10 +164,18 @@ func restoreCPUResources(orig driver.HostResources) driver.UpdateResources {
 			res.CPUPeriod = ptr(orig.CPUPeriod)
 		}
 	} else {
-		res.CPUs = ptr(0.0)
+		res.CPUQuota = ptr(int64(-1))
 	}
 	if orig.CpusetCPUs != "" {
 		res.CpusetCPUs = ptr(orig.CpusetCPUs)
 	}
 	return res
+}
+
+func cpuQuotaFromCores(cpus float64, period int64) int64 {
+	q := int64(cpus * float64(period))
+	if q < 1000 {
+		return 1000
+	}
+	return q
 }

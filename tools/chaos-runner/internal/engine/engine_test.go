@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -422,16 +423,17 @@ func TestEngineStatusesSkippedEffectNotVerifiedInjectFailedAbortedContaminatedAn
 
 	t.Run("ReconcileRevertsLingeringWAL", func(t *testing.T) {
 		h := newTestHarness(t, false)
-		// Simulate lingering container CPU limit from a crashed run.
-		cpus := 0.15
-		_ = h.fdk["local"].Update(context.Background(), "cid-w-local", driver.UpdateResources{CPUs: &cpus})
+		// Simulate lingering container CPU quota from a crashed run.
+		quota := int64(15000)
+		period := int64(100000)
+		_ = h.fdk["local"].Update(context.Background(), "cid-w-local", driver.UpdateResources{CPUQuota: &quota, CPUPeriod: &period})
 		_ = h.jrn.Begin(fault.Handle{
 			ID:           "crashed-h1",
 			ExperimentID: "run-old/SCN-01/container-throttle/r0",
 			FaultID:      "throttle",
 			FaultType:    "container_cpu_throttle",
 			Target:       inventory.TargetRef{Kind: inventory.KindContainer, Name: "edge-worker-local", Host: "local", ContainerID: "cid-w-local"},
-			State:        json.RawMessage(`{"container_id":"cid-w-local","orig_host_config":{"NanoCpus":0}}`),
+			State:        json.RawMessage(`{"container_id":"cid-w-local","orig_host_config":{"NanoCpus":0,"CpuQuota":0}}`),
 			Phase:        fault.PhaseInjected,
 			CreatedAt:    h.clk.Now(),
 		})
@@ -447,8 +449,8 @@ func TestEngineStatusesSkippedEffectNotVerifiedInjectFailedAbortedContaminatedAn
 			t.Fatalf("expected 1 reverted_by_recover record, got %+v", recs)
 		}
 		info, _ := h.fdk["local"].Inspect(context.Background(), "cid-w-local")
-		if info.HostConfig.NanoCPUs != 0 {
-			t.Fatalf("reconcile did not restore NanoCPUs to 0: %d", info.HostConfig.NanoCPUs)
+		if info.HostConfig.NanoCPUs != 0 || info.HostConfig.CPUQuota > 0 {
+			t.Fatalf("reconcile did not restore unlimited CPU: NanoCPUs=%d CPUQuota=%d", info.HostConfig.NanoCPUs, info.HostConfig.CPUQuota)
 		}
 	})
 }
@@ -478,5 +480,53 @@ func TestSchedulerSeedShuffleDeterminism(t *testing.T) {
 		if a[i].Key() != b[i].Key() {
 			t.Fatalf("shuffle with same seed differed at %d: %s vs %s", i, a[i].Key(), b[i].Key())
 		}
+	}
+}
+
+func TestEngineEffectChecksPollsUntilSuccess(t *testing.T) {
+	h := newTestHarness(t, false)
+	var pingCalls atomic.Int64
+	h.fhttp.Register("local|127.0.0.1:18080", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		lat := h.latency
+		h.mu.Unlock()
+		if r.URL.Path == "/api/ping" && lat {
+			// Succeed on initial poll batch, fail with 503 on subsequent poll once pool saturates.
+			if pingCalls.Add(1) > 5 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	sc := baseTestScenario([]scenario.FaultSpec{
+		{
+			ID:     "slow",
+			Type:   "worker_latency",
+			Target: scenario.TargetSpec{Kind: "container", MatchLabels: scenario.LabelMap{"role": "worker"}},
+			Params: map[string]any{"delay_ms": 1500},
+		},
+	})
+	sc.EffectChecks = []scenario.EffectCheckSpec{
+		{
+			Type:     "http_probe",
+			Target:   scenario.TargetSpec{Kind: "container", MatchLabels: scenario.LabelMap{"role": "gateway"}},
+			Endpoint: "ping",
+			Samples:  5,
+			Expect:   map[string]any{"error_ratio_gte": 0.5},
+		},
+	}
+
+	items, _ := Schedule([]scenario.Scenario{sc}, nil, 1, 1, false)
+	eng := New(h.env, faults.NewDefaultRegistry(), h.jrn, h.rec, health.NewGate(), Config{
+		RunID: "run-poll", Mode: scenario.ModeFastDemo, HealthProfiles: fastGateProfiles(),
+	})
+
+	done := make(chan []recorder.Record, 1)
+	go func() { r, _ := eng.Run(context.Background(), items); done <- r }()
+	recs := advanceClockUntilDone(h.clk, time.Second, done)
+	if len(recs) != 1 || recs[0].Status != recorder.StatusCompleted {
+		t.Fatalf("expected StatusCompleted after effect_check polling, got %+v", recs)
 	}
 }

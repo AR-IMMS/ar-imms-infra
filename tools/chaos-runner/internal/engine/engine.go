@@ -603,7 +603,10 @@ func (e *Engine) executeFaultWindow(
 	// Evaluate optional scenario-level effect_checks (e.g. SCN-06 gateway 503/504 probe).
 	if len(effectChecks) > 0 {
 		logEnv.SetPhase("verify")
-		if ok, reason := e.runEffectChecks(ctx, logEnv, effectChecks); !ok {
+		if ok, reason := e.runEffectChecks(ctx, logEnv, effectChecks, faultDeadline); !ok {
+			if ctx.Err() != nil {
+				return false, true, notVerified, sideEffects
+			}
 			notVerified = true
 			if rec.Error == "" {
 				rec.Error = reason
@@ -711,29 +714,63 @@ func (e *Engine) verifyFaultGroup(ctx context.Context, env fault.Env, pf *prepar
 	return fault.Evidence{Metrics: combinedMetrics, SideEffects: combinedEffects}, false, lastErr
 }
 
-func (e *Engine) runEffectChecks(ctx context.Context, env fault.Env, checks []scenario.EffectCheckSpec) (bool, string) {
+func (e *Engine) runEffectChecks(ctx context.Context, env fault.Env, checks []scenario.EffectCheckSpec, faultDeadline time.Time) (bool, string) {
 	inv := env.Inventory()
-	for _, chk := range checks {
-		if chk.Type != "http_probe" {
-			continue
+	clk := env.Clock()
+	deadline := clk.Now().Add(20 * time.Second)
+	if !faultDeadline.IsZero() && faultDeadline.Before(deadline) {
+		deadline = faultDeadline
+	}
+
+	evaluateOnce := func() (bool, string) {
+		for _, chk := range checks {
+			if chk.Type != "http_probe" {
+				continue
+			}
+			targets, err := inv.Resolve(inventory.SelectorFromSpec(chk.Target), nil)
+			if err != nil || len(targets) == 0 {
+				return false, fmt.Sprintf("effect_check resolve failed: %v", err)
+			}
+			endpoint := targets[0].Endpoints[chk.Endpoint]
+			if endpoint == "" {
+				return false, fmt.Sprintf("target %s missing endpoint %q", targets[0].Name, chk.Endpoint)
+			}
+			stats, err := health.RunHTTPProbe(ctx, env, targets[0].Host, endpoint, chk.Samples)
+			if err != nil {
+				return false, fmt.Sprintf("effect_check http_probe failed: %v", err)
+			}
+			if minRatio, ok := fault.ParamFloat(chk.Expect, "error_ratio_gte", 0); ok && stats.ErrorRatio < minRatio {
+				return false, fmt.Sprintf("effect_check error_ratio=%.2f < expected %.2f", stats.ErrorRatio, minRatio)
+			}
 		}
-		targets, err := inv.Resolve(inventory.SelectorFromSpec(chk.Target), nil)
-		if err != nil || len(targets) == 0 {
-			return false, fmt.Sprintf("effect_check resolve failed: %v", err)
-		}
-		endpoint := targets[0].Endpoints[chk.Endpoint]
-		if endpoint == "" {
-			return false, fmt.Sprintf("target %s missing endpoint %q", targets[0].Name, chk.Endpoint)
-		}
-		stats, err := health.RunHTTPProbe(ctx, env, targets[0].Host, endpoint, chk.Samples)
-		if err != nil {
-			return false, fmt.Sprintf("effect_check http_probe failed: %v", err)
-		}
-		if minRatio, ok := fault.ParamFloat(chk.Expect, "error_ratio_gte", 0); ok && stats.ErrorRatio < minRatio {
-			return false, fmt.Sprintf("effect_check error_ratio=%.2f < expected %.2f", stats.ErrorRatio, minRatio)
+		return true, ""
+	}
+
+	if ok, reason := evaluateOnce(); ok {
+		return true, ""
+	} else if !clk.Now().Before(deadline) {
+		return false, reason
+	}
+
+	tk := clk.NewTicker(2 * time.Second)
+	defer tk.Stop()
+	var lastReason string
+	for clk.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err().Error()
+		case <-tk.C():
+			ok, reason := evaluateOnce()
+			if ok {
+				return true, ""
+			}
+			lastReason = reason
 		}
 	}
-	return true, ""
+	if lastReason == "" {
+		lastReason = "effect_check timed out"
+	}
+	return false, lastReason
 }
 
 func (e *Engine) revertPrepared(ctx context.Context, env fault.Env, prepared []*preparedFault, inv *inventory.Inventory, rec *recorder.Record) error {

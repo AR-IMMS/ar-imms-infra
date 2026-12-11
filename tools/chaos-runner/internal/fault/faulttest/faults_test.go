@@ -60,6 +60,10 @@ func newFakeWorldBase(t *testing.T) (*World, *fakeServicesState) {
 					z := 0.0
 					ur.CPUs = &z
 				}
+				if c.Argv[i] == "--cpu-quota" && c.Argv[i+1] == "-1" {
+					q := int64(-1)
+					ur.CPUQuota = &q
+				}
 				if c.Argv[i] == "--memory" {
 					m := int64(96 * 1024 * 1024)
 					ur.MemoryBytes = &m
@@ -234,8 +238,8 @@ func TestAllFaultPluginsConformance(t *testing.T) {
 				w.Params = map[string]any{"cpus": 0.15}
 				w.AssertClean = func(t *testing.T) {
 					info, _ := w.Docker.Inspect(context.Background(), "cid-worker")
-					if info.HostConfig.NanoCPUs != 0 {
-						t.Fatalf("CPU limit not restored: NanoCPUs=%d", info.HostConfig.NanoCPUs)
+					if info.HostConfig.NanoCPUs != 0 || info.HostConfig.CPUQuota > 0 {
+						t.Fatalf("CPU limit not restored: NanoCPUs=%d CPUQuota=%d", info.HostConfig.NanoCPUs, info.HostConfig.CPUQuota)
 					}
 				}
 				return w
