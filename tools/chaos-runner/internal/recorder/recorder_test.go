@@ -139,4 +139,14 @@ func TestGrafanaRecorderCreatesAndClosesRegionAndIgnores500(t *testing.T) {
 	if err := g.FaultInjected(context.Background(), r, f); err != nil {
 		t.Fatalf("Grafana 500 must be non-fatal, got %v", err)
 	}
+
+	// Verify user:pass uses Basic Auth.
+	statusToReturn = http.StatusOK
+	gBasic := NewGrafanaRecorder("http://grafana.local:3000", "admin:secret", client)
+	if err := gBasic.FaultInjected(context.Background(), r, f); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(authHeader, "Basic ") {
+		t.Fatalf("expected Basic auth header for user:pass token, got %q", authHeader)
+	}
 }

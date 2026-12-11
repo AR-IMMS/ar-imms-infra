@@ -61,9 +61,7 @@ func (g *GrafanaRecorder) FaultInjected(ctx context.Context, r *Record, f *Fault
 		return nil
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if g.token != "" {
-		req.Header.Set("Authorization", "Bearer "+g.token)
-	}
+	g.applyAuth(req)
 
 	resp, err := g.client.Do(req)
 	if err != nil {
@@ -112,9 +110,7 @@ func (g *GrafanaRecorder) FaultReverted(ctx context.Context, r *Record, f *Fault
 		return nil
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if g.token != "" {
-		req.Header.Set("Authorization", "Bearer "+g.token)
-	}
+	g.applyAuth(req)
 
 	resp, err := g.client.Do(req)
 	if err != nil {
@@ -127,4 +123,15 @@ func (g *GrafanaRecorder) FaultReverted(ctx context.Context, r *Record, f *Fault
 		log.Printf("grafana annotation PATCH returned %d (non-fatal)", resp.StatusCode)
 	}
 	return nil
+}
+
+func (g *GrafanaRecorder) applyAuth(req *http.Request) {
+	if g.token == "" {
+		return
+	}
+	if user, pass, ok := strings.Cut(g.token, ":"); ok && !strings.HasPrefix(g.token, "glsa_") {
+		req.SetBasicAuth(user, pass)
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+g.token)
 }
