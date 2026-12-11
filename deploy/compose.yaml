@@ -143,7 +143,7 @@ services:
   grafana:
     image: ${GRAFANA_IMAGE:?Set GRAFANA_IMAGE}
     restart: unless-stopped
-    depends_on: [prometheus, tempo]
+    depends_on: [prometheus, tempo, loki]
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
@@ -175,6 +175,21 @@ services:
           create_host_path: false
       - tempo-data:/var/tempo
     networks: [observability]
+  loki:
+    image: ${LOKI_IMAGE:?Set LOKI_IMAGE}
+    command:
+      - -target=all
+      - -config.file=/etc/loki/loki.yaml
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ../configs/observability/loki/loki.yaml
+        target: /etc/loki/loki.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+      - loki-data:/loki
+    networks: [observability]
 networks:
   application: {}
   observability: {}
@@ -184,6 +199,7 @@ volumes:
   mongodb-data: {}
   restate-data: {}
   tempo-data: {}
+  loki-data: {}
   mongodb-config-data: {}
   prometheus-data: {}
   grafana-data: {}

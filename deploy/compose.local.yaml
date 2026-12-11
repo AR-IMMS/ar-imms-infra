@@ -112,6 +112,10 @@ services:
 
   prometheus:
 
+  loki:
+    ports:
+    - 127.0.0.1:${LOKI_PORT:-13100}:3100
+
   restate:
     ports:
     - 127.0.0.1:${RESTATE_INGRESS_HOST_PORT:-8080}:8080

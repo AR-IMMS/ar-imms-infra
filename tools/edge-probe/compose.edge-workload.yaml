@@ -1,0 +1,62 @@
+name: ar-imms-edge-probe
+services:
+  edge-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["/usr/local/bin/edge-worker"]
+    restart: unless-stopped
+    mem_limit: 48m
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://host.docker.internal:4318}
+      EDGE_LOG_FILE: /var/log/arimms-demo/worker.log
+      EDGE_LISTEN_ADDR: ":8081"
+    volumes:
+      - /var/log/arimms-demo:/var/log/arimms-demo
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/healthz"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+
+  edge-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["/usr/local/bin/edge-gateway"]
+    restart: unless-stopped
+    mem_limit: 48m
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://host.docker.internal:4318}
+      EDGE_WORKER_URL: http://edge-worker:8081/work
+      EDGE_LOG_FILE: /var/log/arimms-demo/gateway.log
+      EDGE_LISTEN_ADDR: ":8080"
+    volumes:
+      - /var/log/arimms-demo:/var/log/arimms-demo
+    depends_on:
+      edge-worker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+
+  edge-loadgen:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["/usr/local/bin/edge-loadgen"]
+    restart: unless-stopped
+    mem_limit: 32m
+    environment:
+      EDGE_GATEWAY_URL: http://edge-gateway:8080/api/order
+      INTERVAL: ${EDGE_LOADGEN_INTERVAL:-2s}
+      FAIL_RATE: ${EDGE_LOADGEN_FAIL_RATE:-0.05}
+    depends_on:
+      edge-gateway:
+        condition: service_healthy
