@@ -35,7 +35,7 @@ services:
     restart: unless-stopped
     depends_on: [prometheus, tempo, loki]
     ports:
-    - "${TAILSCALE_BIND_ADDRESS}:13000:3000"
+    - "${TAILSCALE_BIND_ADDRESS:?Set TAILSCALE_BIND_ADDRESS}:13000:3000"
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
