@@ -238,4 +238,58 @@ def provision(root, existing_state=False):
             core.pop(key,None)
     for path,values in zip(paths,[settings,core,fleet]):
         write_private(root,path,render(values))
-    return settings,core,fleet
+
+    sre_path = root / 'deploy/env/sre-agent.env'
+    ignored(root, sre_path)
+    sre_actual = read_env(sre_path)
+    sre_env = merge_defaults(sre_actual, read_env(Path(str(sre_path) + '.example')))
+
+    settings['SRE_AGENT_BUILD_CONTEXT'] = settings.get('SRE_AGENT_BUILD_CONTEXT') or '../../ar-imms-data-platform'
+    auto_inv = core.get('INCIDENT_AUTO_INVESTIGATION_ENABLED') or settings.get('INCIDENT_AUTO_INVESTIGATION_ENABLED') or 'true'
+    settings['INCIDENT_AUTO_INVESTIGATION_ENABLED'] = core['INCIDENT_AUTO_INVESTIGATION_ENABLED'] = auto_inv
+
+    sre_cb_token = (
+        settings.get('MONITORING_SRE_AGENT_TOKEN')
+        or core.get('MONITORING_SRE_AGENT_TOKEN')
+        or sre_env.get('MONITORING_SRE_AGENT_TOKEN')
+    )
+    if (
+        core.get('MONITORING_SRE_AGENT_TOKEN')
+        and sre_env.get('MONITORING_SRE_AGENT_TOKEN')
+        and core['MONITORING_SRE_AGENT_TOKEN'] != sre_env['MONITORING_SRE_AGENT_TOKEN']
+    ):
+        raise BootstrapError('Conflicting MONITORING_SRE_AGENT_TOKEN')
+    sre_cb_token = sre_cb_token or secrets.token_urlsafe(32)
+    if len(sre_cb_token) < 16:
+        raise BootstrapError('Invalid MONITORING_SRE_AGENT_TOKEN')
+    settings['MONITORING_SRE_AGENT_TOKEN'] = core['MONITORING_SRE_AGENT_TOKEN'] = sre_env['MONITORING_SRE_AGENT_TOKEN'] = sre_cb_token
+
+    dispatch_token = (
+        settings.get('SRE_AGENT_DISPATCH_TOKEN')
+        or core.get('SRE_AGENT_DISPATCH_TOKEN')
+        or sre_env.get('SRE_AGENT_DISPATCH_TOKEN')
+    )
+    if (
+        core.get('SRE_AGENT_DISPATCH_TOKEN')
+        and sre_env.get('SRE_AGENT_DISPATCH_TOKEN')
+        and core['SRE_AGENT_DISPATCH_TOKEN'] != sre_env['SRE_AGENT_DISPATCH_TOKEN']
+    ):
+        raise BootstrapError('Conflicting SRE_AGENT_DISPATCH_TOKEN')
+    dispatch_token = dispatch_token or secrets.token_urlsafe(32)
+    if len(dispatch_token) < 16:
+        raise BootstrapError('Invalid SRE_AGENT_DISPATCH_TOKEN')
+    settings['SRE_AGENT_DISPATCH_TOKEN'] = core['SRE_AGENT_DISPATCH_TOKEN'] = sre_env['SRE_AGENT_DISPATCH_TOKEN'] = dispatch_token
+
+    inv_sub_key = settings.get('INCIDENT_INVESTIGATION_SUBMISSION_KEY') or core.get('INCIDENT_INVESTIGATION_SUBMISSION_KEY')
+    inv_sub_key = inv_sub_key or secrets.token_urlsafe(32)
+    if len(inv_sub_key) < 32:
+        raise BootstrapError('Invalid INCIDENT_INVESTIGATION_SUBMISSION_KEY')
+    settings['INCIDENT_INVESTIGATION_SUBMISSION_KEY'] = core['INCIDENT_INVESTIGATION_SUBMISSION_KEY'] = inv_sub_key
+
+    sre_env['GEMINI_MODEL'] = 'gemini-2.5-flash'
+    sre_env['SRE_AGENT_LLM_PROVIDER'] = sre_env.get('SRE_AGENT_LLM_PROVIDER') or 'gemini'
+    sre_env['GEMINI_API_KEY'] = sre_actual.get('GEMINI_API_KEY', sre_env.get('GEMINI_API_KEY', ''))
+
+    for path, values in zip([*paths, sre_path], [settings, core, fleet, sre_env]):
+        write_private(root, path, render(values))
+    return settings, core, fleet

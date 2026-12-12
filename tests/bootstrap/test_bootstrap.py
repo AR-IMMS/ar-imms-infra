@@ -38,6 +38,12 @@ class ProvisionTests(unittest.TestCase):
         self.assertNotEqual(first[0]['GRAFANA_ADMIN_PASSWORD'],'admin123')
         self.assertTrue((self.root/'generated/iam/iam-jwt-private.pem').exists())
         self.assertEqual(read_env(self.root/'deploy/env/core.env'),first[1])
+        sre_env = read_env(self.root/'deploy/env/sre-agent.env')
+        self.assertEqual(first[1]['MONITORING_SRE_AGENT_TOKEN'], sre_env['MONITORING_SRE_AGENT_TOKEN'])
+        self.assertEqual(first[1]['SRE_AGENT_DISPATCH_TOKEN'], sre_env['SRE_AGENT_DISPATCH_TOKEN'])
+        self.assertEqual(first[1]['INCIDENT_AUTO_INVESTIGATION_ENABLED'], 'true')
+        self.assertGreaterEqual(len(first[1]['INCIDENT_INVESTIGATION_SUBMISSION_KEY']), 32)
+        self.assertEqual(sre_env['GEMINI_MODEL'], 'gemini-2.5-flash')
         if os.name!='nt':self.assertEqual((self.root/'deploy/env/core.env').stat().st_mode&0o777,0o600)
 
     def test_existing_missing_state_fails(self):
