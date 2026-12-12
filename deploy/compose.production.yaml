@@ -462,6 +462,13 @@ services:
       # IAM account setup
       IAM_ACCOUNT_SETUP_URL: ${IAM_ACCOUNT_SETUP_URL:?Required}
       IAM_SETUP_TOKEN_ENCRYPTION_KEY: ${IAM_SETUP_TOKEN_ENCRYPTION_KEY:?Required}
+      # Fleet one-liner bootstrap & public Root CA endpoints
+      INGRESS_CA_CERTIFICATE_FILE: /run/fleet/tls/ingress-ca.crt
+      FLEET_BOOTSTRAP_PUBLIC_ORIGIN: ${FLEET_BOOTSTRAP_PUBLIC_ORIGIN:-}
+      FLEET_BOOTSTRAP_OPAMP_ENDPOINT: ${FLEET_OPAMP_ENDPOINT:-}
+      FLEET_BOOTSTRAP_OTLP_ENDPOINT: ${FLEET_BOOTSTRAP_OTLP_ENDPOINT:-}
+      FLEET_BOOTSTRAP_CORE_ORIGIN: ${FLEET_BOOTSTRAP_CORE_ORIGIN:-}
+      FLEET_BOOTSTRAP_AGENT_VERSION: ${FLEET_BOOTSTRAP_AGENT_VERSION:-v0.2.1}
     volumes:
       - type: bind
         source: /opt/ar-imms/pki/core/client.crt
@@ -476,6 +483,11 @@ services:
       - type: bind
         source: /opt/ar-imms/pki/ca/fleet/root.crt
         target: /run/fleet/tls/fleet-ca.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /opt/ar-imms/pki/ca/ingress/root.crt
+        target: /run/fleet/tls/ingress-ca.crt
         read_only: true
         bind: {create_host_path: false}
       - ticket-evidence:/var/lib/arimms/ticket-evidence
