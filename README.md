@@ -31,3 +31,27 @@ For existing PKI, bootstrap can validate and reuse runtime certificates without 
 Only Core's human-facing API is intended for frontend use. Local service ports bind to loopback. The normal runtime enables the accepted unlink API with signed Restate and authenticated submission. No durability overlay, fault injection or test caller is used.
 
 Tests: `python -m unittest discover -s tests/bootstrap -v`. Runtime acceptance, architecture, public API and release limitations are consolidated in [SYSTEM-ACCEPTANCE.md](SYSTEM-ACCEPTANCE.md).
+
+## Coolify observability
+
+Create a separate Git-backed Docker Compose application using
+`/deploy/compose.observability.production.yaml`. Set `GRAFANA_ADMIN_PASSWORD`
+in Coolify, and route an HTTPS domain to Grafana on port 3000. Restrict access
+to authorized users. The initial admin password is not rotated by changing the
+environment variable after Grafana's database has been initialized.
+
+The stack mounts files from `configs/observability/` in the repository and uses
+named volumes for Prometheus, Grafana, Tempo and Loki. Verify Coolify resolves
+the mounts and preserves the volumes across deployments; back up persistent data.
+Image overrides and `PROMETHEUS_RETENTION` are optional; defaults match
+`deploy/.env.example`. Check image architecture and production capacity before
+deployment.
+
+The gateway's unauthenticated platform OTLP ports 4327 (gRPC) and 4328 (HTTP)
+bind to loopback by default. For cross-host collection, set `OTEL_BIND_ADDRESS`
+to a private host address reachable over a protected network and restrict access
+with firewall rules. Do not expose these ports publicly. Configure producers
+separately: the backend production stack does not export telemetry by default.
+Managed-agent OTLP ingress, host metrics, and alert routing are not provided by
+this resource. See `docs/MULTI-VPS-IMPLEMENTATION-PLAN.md` Phase 5 for remaining
+production requirements.
