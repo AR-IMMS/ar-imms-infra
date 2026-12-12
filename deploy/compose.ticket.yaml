@@ -45,13 +45,14 @@ services:
       zammad-redis: {condition: service_healthy}
       zammad-memcached: {condition: service_started}
     environment:
-      POSTGRES_HOST: zammad-postgres
-      POSTGRES_PORT: '5432'
-      POSTGRES_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
-      POSTGRES_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
-      POSTGRES_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
+      POSTGRESQL_HOST: zammad-postgres
+      POSTGRESQL_PORT: '5432'
+      POSTGRESQL_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
+      POSTGRESQL_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
+      POSTGRESQL_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
       REDIS_URL: redis://zammad-redis:6379
       MEMCACHED_SERVERS: zammad-memcached:11211
+      ELASTICSEARCH_ENABLED: 'false'
       ZAMMAD_SAFE_MODE: 'true'
     volumes:
       - zammad-storage:/opt/zammad/storage
@@ -65,13 +66,14 @@ services:
     depends_on:
       zammad-init: {condition: service_completed_successfully}
     environment:
-      POSTGRES_HOST: zammad-postgres
-      POSTGRES_PORT: '5432'
-      POSTGRES_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
-      POSTGRES_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
-      POSTGRES_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
+      POSTGRESQL_HOST: zammad-postgres
+      POSTGRESQL_PORT: '5432'
+      POSTGRESQL_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
+      POSTGRESQL_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
+      POSTGRESQL_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
       REDIS_URL: redis://zammad-redis:6379
       MEMCACHED_SERVERS: zammad-memcached:11211
+      ELASTICSEARCH_ENABLED: 'false'
       ZAMMAD_SAFE_MODE: 'true'
     volumes:
       - zammad-storage:/opt/zammad/storage
@@ -85,13 +87,14 @@ services:
     depends_on:
       zammad-init: {condition: service_completed_successfully}
     environment:
-      POSTGRES_HOST: zammad-postgres
-      POSTGRES_PORT: '5432'
-      POSTGRES_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
-      POSTGRES_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
-      POSTGRES_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
+      POSTGRESQL_HOST: zammad-postgres
+      POSTGRESQL_PORT: '5432'
+      POSTGRESQL_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
+      POSTGRESQL_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
+      POSTGRESQL_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
       REDIS_URL: redis://zammad-redis:6379
       MEMCACHED_SERVERS: zammad-memcached:11211
+      ELASTICSEARCH_ENABLED: 'false'
       ZAMMAD_SAFE_MODE: 'true'
     volumes:
       - zammad-storage:/opt/zammad/storage
@@ -105,13 +108,14 @@ services:
     depends_on:
       zammad-init: {condition: service_completed_successfully}
     environment:
-      POSTGRES_HOST: zammad-postgres
-      POSTGRES_PORT: '5432'
-      POSTGRES_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
-      POSTGRES_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
-      POSTGRES_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
+      POSTGRESQL_HOST: zammad-postgres
+      POSTGRESQL_PORT: '5432'
+      POSTGRESQL_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
+      POSTGRESQL_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
+      POSTGRESQL_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
       REDIS_URL: redis://zammad-redis:6379
       MEMCACHED_SERVERS: zammad-memcached:11211
+      ELASTICSEARCH_ENABLED: 'false'
       ZAMMAD_SAFE_MODE: 'true'
     volumes:
       - zammad-storage:/opt/zammad/storage
@@ -126,6 +130,15 @@ services:
       zammad-railsserver: {condition: service_started}
       zammad-websocket: {condition: service_started}
     environment:
+      POSTGRESQL_HOST: zammad-postgres
+      POSTGRESQL_PORT: '5432'
+      POSTGRESQL_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
+      POSTGRESQL_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
+      POSTGRESQL_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
+      REDIS_URL: redis://zammad-redis:6379
+      MEMCACHED_SERVERS: zammad-memcached:11211
+      ELASTICSEARCH_ENABLED: 'false'
+      ZAMMAD_SAFE_MODE: 'true'
       NGINX_PORT: '8080'
       ZAMMAD_RAILSSERVER_HOST: zammad-railsserver
       ZAMMAD_RAILSSERVER_PORT: '3000'

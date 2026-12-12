@@ -59,6 +59,14 @@ EXPECTED_RUNNING_SERVICES = {
     'zammad-nginx',
 }
 
+TICKET_VOLUMES = (
+    'zammad-postgres-data',
+    'zammad-redis-data',
+    'zammad-storage',
+    'zammad-tmp',
+    'ticket-evidence',
+)
+
 ZAMMAD_SEED_RUBY = r"""
 require 'json'
 
@@ -103,7 +111,7 @@ service_user.assign_attributes(
   lastname: 'Service',
   active: true,
   roles: [agent_role, admin_role],
-  group_ids: { group.id.to_s => ['full'] },
+  group_ids_access_map: { group.id => ['full'] },
   updated_by_id: 1,
   created_by_id: 1
 )
@@ -121,11 +129,14 @@ customer_user.assign_attributes(
 )
 customer_user.save!
 
+required_permissions = ['ticket.agent', 'admin']
 existing_token = ENV['ARIMMS_EXISTING_ZAMMAD_TOKEN'].to_s.strip
 token_value = nil
 if !existing_token.empty?
-  checked_user = Token.check(token: existing_token)
-  token_value = existing_token if checked_user && checked_user.id == service_user.id
+  token_record = Token.find_by(action: 'api', token: existing_token, user_id: service_user.id)
+  if token_record&.persistent && required_permissions.all? { |perm| token_record.check?(permission: perm) }
+    token_value = existing_token
+  end
 end
 if token_value.nil?
   Token.where(user_id: service_user.id, action: 'api', name: 'arimms-core-ticket').delete_all
@@ -133,7 +144,8 @@ if token_value.nil?
     action: 'api',
     user_id: service_user.id,
     name: 'arimms-core-ticket',
-    preferences: { permission: ['*'] }
+    persistent: true,
+    preferences: { permission: required_permissions }
   )
   token_value = token.token
 end
@@ -222,12 +234,10 @@ def _seed_zammad(root, ticket_env):
         'zammad-postgres',
         'zammad-redis',
         'zammad-memcached',
-        'zammad-init',
         'zammad-railsserver',
         'zammad-scheduler',
         'zammad-websocket',
         'zammad-nginx',
-        'ticket-evidence-init',
     )
 
     def try_seed():
@@ -287,20 +297,24 @@ def _smoke(root, settings, expected_core_restate):
     wait('Gateway health', lambda: request('http://127.0.0.1:' + settings['GATEWAY_HEALTH_PORT'] + '/'))
     wait('Grafana health', lambda: request('http://127.0.0.1:' + settings['GRAFANA_PORT'] + '/api/health'))
     compose(root, 'exec', '-T', 'mongodb', 'mongosh', '--quiet', '--eval', 'quit(db.hello().isWritablePrimary ? 0 : 1)')
-    compose(
-        root,
-        'exec',
-        '-T',
-        'core-backend',
-        'node',
-        '-e',
-        (
-            "fetch('http://zammad-nginx:8080/api/v1/users/me', "
-            "{headers:{Authorization:'Token token=' + process.env.ZAMMAD_API_TOKEN}, "
-            "redirect:'error', signal:AbortSignal.timeout(5000)})"
-            ".then(async r => { if (!r.ok || (await r.json()).id !== Number(process.env.ZAMMAD_SERVICE_USER_ID)) throw Error(); })"
-            ".catch(() => { console.error('Private Zammad authenticated read failed'); process.exitCode = 1; });"
-        ),
+    wait(
+        'Private Zammad authenticated read',
+        lambda: compose(
+            root,
+            'exec',
+            '-T',
+            'core-backend',
+            '/nodejs/bin/node',
+            '-e',
+            (
+                "fetch('http://zammad-nginx:8080/api/v1/users/me', "
+                "{headers:{Authorization:'Token token=' + process.env.ZAMMAD_API_TOKEN}, "
+                "redirect:'error', signal:AbortSignal.timeout(5000)})"
+                ".then(async r => { if (!r.ok || (await r.json()).id !== Number(process.env.ZAMMAD_SERVICE_USER_ID)) throw Error(); })"
+                ".catch(() => { console.error('Private Zammad authenticated read failed'); process.exitCode = 1; });"
+            ),
+        ) or True,
+        seconds=60,
     )
     rows = compose(root, 'ps', '--format', 'json', capture=True).decode().strip()
     try:
@@ -345,14 +359,17 @@ def _run_ticket_stack(root, bootstrap_mod, pki_password_file=None):
     except FileExistsError:
         raise BootstrapError('Bootstrap lock exists; verify no process is running before removing it') from None
     try:
+        project = normal_project()
         volumes = run(
-            ['docker', 'volume', 'ls', '--filter', 'label=com.docker.compose.project=' + normal_project(), '--format', '{{.Name}}'],
+            ['docker', 'volume', 'ls', '--filter', 'label=com.docker.compose.project=' + project, '--format', '{{.Name}}'],
             capture=True,
         )
-        existing = bool(volumes.strip())
+        volume_names = {line.strip() for line in volumes.decode(errors='replace').splitlines() if line.strip()}
+        existing = bool(volume_names)
+        ticket_existing = any(f'{project}_{name}' in volume_names for name in TICKET_VOLUMES)
         settings, core, fleet = provision(root, existing)
         bootstrap_mod.validate_build_contexts(root, settings)
-        ticket_env = _provision_ticket_env(root, existing)
+        ticket_env = _provision_ticket_env(root, ticket_existing)
         print('PASS: environment, IAM, and Ticket provisioning')
         bootstrap_mod.pki(root, settings, pki_password_file, existing)
         bootstrap_mod.signing(root, settings, existing)

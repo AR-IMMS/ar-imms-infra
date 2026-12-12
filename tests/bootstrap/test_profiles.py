@@ -140,6 +140,42 @@ class ProfileTests(unittest.TestCase):
                 self.assertEqual(second['ZAMMAD_POSTGRES_PASSWORD'], first['ZAMMAD_POSTGRES_PASSWORD'])
                 self.assertEqual(second['TICKET_EVIDENCE_SIGNING_KEY'], first['TICKET_EVIDENCE_SIGNING_KEY'])
 
+    def test_ticket_env_provisioning_requires_file_when_ticket_volumes_exist(self):
+        import ticket
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'deploy/env').mkdir(parents=True)
+            (root / 'deploy/env/ticket.env.example').write_text(
+                'ZAMMAD_POSTGRES_USER=zammad\nZAMMAD_POSTGRES_PASSWORD=\nTICKET_EVIDENCE_SIGNING_KEY=\n',
+                encoding='utf-8',
+            )
+            with patch.object(ticket, 'ignored'), patch.object(ticket, 'write_private'):
+                with self.assertRaises(bootstrap.BootstrapError):
+                    ticket._provision_ticket_env(root, existing=True)
+
+    def test_ticket_stack_treats_normal_only_volumes_as_fresh_ticket_env(self):
+        import ticket
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'generated').mkdir()
+            settings = {'RESTATE_ADMIN_HOST_PORT': '9070', 'CORE_API_HOST_PORT': '18080'}
+            bootstrap_mod = types.SimpleNamespace(
+                validate_build_contexts=Mock(),
+                pki=Mock(),
+                signing=Mock(),
+            )
+            with patch.object(ticket.shutil, 'which', return_value='tool'), \
+                 patch.object(ticket, 'ignored'), \
+                 patch.object(ticket, 'normal_project', return_value='ar-imms'), \
+                 patch.object(ticket, 'run', return_value=b'ar-imms_mongodb-data\nar-imms_restate-data\n'), \
+                 patch.object(ticket, 'provision', return_value=(settings, {}, {})) as mock_prov, \
+                 patch.object(ticket, '_provision_ticket_env', return_value={}) as mock_ticket_env, \
+                 patch.object(ticket, 'compose', side_effect=RuntimeError('stop-after-provision')):
+                with self.assertRaisesRegex(RuntimeError, 'stop-after-provision'):
+                    ticket.up(root, bootstrap_mod)
+            mock_prov.assert_called_once_with(root, True)
+            mock_ticket_env.assert_called_once_with(root, False)
+
     def test_legacy_configure_repo_option(self):
         root = Path('/infra')
         with patch.object(sys, 'argv', ['bootstrap.py', '--configure-repo', 'consumer']), \
