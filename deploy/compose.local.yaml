@@ -120,3 +120,11 @@ services:
     ports:
     - 127.0.0.1:${RESTATE_INGRESS_HOST_PORT:-8080}:8080
     - 127.0.0.1:${RESTATE_ADMIN_HOST_PORT:-9070}:9070
+
+  sre-agent:
+    image: ar-imms-local/sre-agent:phase3
+    build:
+      context: ${SRE_AGENT_BUILD_CONTEXT:-../../ar-imms-data-platform}
+      dockerfile: deploy/docker/Dockerfile.agent
+    ports:
+    - 127.0.0.1:${SRE_AGENT_HOST_PORT:-18090}:8090

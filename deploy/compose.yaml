@@ -75,10 +75,15 @@ services:
       RESTATE_INGRESS_URL: http://restate:8080
       RESTATE_HOST_ENABLED: "false"
       MONITORING_GRAFANA_WEBHOOK_TOKEN: ${MONITORING_GRAFANA_WEBHOOK_TOKEN:-}
+      INCIDENT_AUTO_INVESTIGATION_ENABLED: ${INCIDENT_AUTO_INVESTIGATION_ENABLED:-true}
+      SRE_AGENT_BASE_URL: http://sre-agent:8090
+      MONITORING_SRE_AGENT_TOKEN: ${MONITORING_SRE_AGENT_TOKEN:-}
+      SRE_AGENT_DISPATCH_TOKEN: ${SRE_AGENT_DISPATCH_TOKEN:-}
+      INCIDENT_INVESTIGATION_SUBMISSION_KEY: ${INCIDENT_INVESTIGATION_SUBMISSION_KEY:-}
     depends_on:
       mongodb: {condition: service_healthy}
       fleet-manager: {condition: service_started}
-    networks: [application, platform-telemetry, monitoring-webhook]
+    networks: [application, platform-telemetry, monitoring-webhook, sre-agent]
   restate:
     image: docker.restate.dev/restatedev/restate:1.8.1-hotfix.3
     restart: unless-stopped
@@ -195,12 +200,37 @@ services:
           create_host_path: false
       - loki-data:/loki
     networks: [observability]
+  sre-agent:
+    restart: unless-stopped
+    init: true
+    mem_limit: 512m
+    env_file: [./env/sre-agent.env]
+    environment:
+      SRE_AGENT_HOST: 0.0.0.0
+      SRE_AGENT_PORT: "8090"
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      TEMPO_URL: http://tempo:3200
+      CORE_CALLBACK_BASE_URL: http://core-backend:8080
+    depends_on:
+      prometheus: {condition: service_started}
+      loki: {condition: service_started}
+      tempo: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks: [observability, sre-agent]
 networks:
   application: {}
   observability: {}
   monitoring-webhook:
     internal: true
   platform-telemetry:
+    internal: true
+  sre-agent:
     internal: true
 volumes:
   mongodb-data: {}
