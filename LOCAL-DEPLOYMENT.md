@@ -85,6 +85,23 @@ make down PROFILE=ticket
 
 This adds `deploy/compose.ticket.yaml` (PostgreSQL, Redis, Memcached, Zammad Rails/Scheduler/Websocket/Nginx on an internal `zammad-private` network, plus `ticket-evidence` volume ownership init) and provisions `deploy/env/ticket.env` (gitignored) with an auto-seeded `AR-IMMS-P0` group, `arimms_business_owner` Ticket attribute, service/customer users, API token, and evidence signing key. `make up` (`PROFILE=normal`) and `PROFILE=durability` are unaffected.
 
+## Read-Only AI SRE Agent (`sre-agent`, Phase 3)
+
+`sre-agent` runs as an internal FastAPI service built from `ar-imms-data-platform` (`SRE_AGENT_BUILD_CONTEXT=../../ar-imms-data-platform`) connected to `observability` (read-only HTTP `GET` to Prometheus, Loki, Tempo, and outbound LLM access) and the internal `sre-agent` bridge network shared with `core-backend`.
+
+- Bootstrap automatically enables `INCIDENT_AUTO_INVESTIGATION_ENABLED=true`, generates matching `SRE_AGENT_DISPATCH_TOKEN`, `MONITORING_SRE_AGENT_TOKEN`, and `INCIDENT_INVESTIGATION_SUBMISSION_KEY`, and writes gitignored `deploy/env/sre-agent.env`.
+- Set `GEMINI_API_KEY` inside `deploy/env/sre-agent.env` to use `gemini-2.5-flash`; leave it empty to run the offline `deterministic-baseline-v1` fallback without an LLM key. Never commit real keys or `.env` files.
+
+### Explicit Restate Handler Upgrade on Already-Running Stacks
+
+Fresh bootstraps automatically register `IncidentInvestigationIngress` (public, HMAC-authenticated) and `IncidentInvestigationWorkflow` (private). If upgrading an **already-running** Restate deployment that previously registered `core-backend:9080`:
+
+```powershell
+curl.exe -X POST http://127.0.0.1:9070/deployments -H "Content-Type: application/json" -d '{"uri":"http://core-backend:9080","force":true}'
+```
+
+Then confirm both new services appear in `GET http://127.0.0.1:9070/services`.
+
 ## Verification and frontend handoff
 
 ```powershell
