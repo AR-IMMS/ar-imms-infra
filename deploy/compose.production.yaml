@@ -17,6 +17,16 @@ x-core-env: &core-env
   RESTATE_INGRESS_URL: http://restate:8080
   RESTATE_IDENTITY_KEYS: ${RESTATE_IDENTITY_KEYS:?Set RESTATE_IDENTITY_KEYS}
   RESTATE_ALLOW_UNSIGNED_REQUESTS: 'false'
+x-zammad-env: &zammad-env
+  POSTGRESQL_HOST: zammad-postgres
+  POSTGRESQL_PORT: '5432'
+  POSTGRESQL_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
+  POSTGRESQL_PASS: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
+  POSTGRESQL_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
+  REDIS_URL: redis://zammad-redis:6379
+  MEMCACHED_SERVERS: zammad-memcached:11211
+  ELASTICSEARCH_ENABLED: 'false'
+  ZAMMAD_SAFE_MODE: 'true'
 x-core-tls: &core-tls
   - type: bind
     source: /opt/ar-imms/pki/core/client.crt
@@ -107,6 +117,7 @@ services:
       <<: *core-env
       RESTATE_HOST_ENABLED: 'false'
       FLEET_UNLINK_API_ENABLED: 'false'
+      TICKET_API_ENABLED: 'false'
       IAM_BOOTSTRAP_USER_ID: ${IAM_BOOTSTRAP_USER_ID:-00000000-0000-4000-8000-000000000001}
       IAM_BOOTSTRAP_USERNAME: ${IAM_BOOTSTRAP_USERNAME:-it-admin}
       IAM_BOOTSTRAP_EMAIL: ${IAM_BOOTSTRAP_EMAIL:?Set IAM_BOOTSTRAP_EMAIL}
@@ -128,6 +139,7 @@ services:
 
         env.RESTATE_HOST_ENABLED = 'false';
         env.FLEET_UNLINK_API_ENABLED = 'false';
+        env.TICKET_API_ENABLED = 'false';
 
         for (const script of [
           'dist/app/commands/migrate-mongodb.js',
@@ -145,6 +157,213 @@ services:
             process.exit(1);
           }
         }
+  zammad-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${ZAMMAD_POSTGRES_DB:-zammad_production}
+      POSTGRES_USER: ${ZAMMAD_POSTGRES_USER:-zammad}
+      POSTGRES_PASSWORD: ${ZAMMAD_POSTGRES_PASSWORD:?Set ZAMMAD_POSTGRES_PASSWORD}
+    volumes:
+      - zammad-postgres-data:/var/lib/postgresql/data
+    networks: [zammad-private]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+  zammad-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - zammad-redis-data:/data
+    networks: [zammad-private]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  zammad-memcached:
+    image: memcached:1.6-alpine
+    restart: unless-stopped
+    command: [memcached, '-m', '128']
+    networks: [zammad-private]
+  zammad-init:
+    image: ${ZAMMAD_IMAGE:-ghcr.io/zammad/zammad:7.2.2-0048}
+    command: [zammad-init]
+    restart: on-failure
+    depends_on:
+      zammad-postgres: {condition: service_healthy}
+      zammad-redis: {condition: service_healthy}
+      zammad-memcached: {condition: service_started}
+    environment: *zammad-env
+    volumes:
+      - zammad-storage:/opt/zammad/storage
+      - zammad-tmp:/opt/zammad/tmp
+    networks: [zammad-private]
+  zammad-seed:
+    image: ${ZAMMAD_IMAGE:-ghcr.io/zammad/zammad:7.2.2-0048}
+    restart: 'no'
+    depends_on:
+      zammad-init: {condition: service_completed_successfully}
+    environment:
+      <<: *zammad-env
+      ZAMMAD_API_TOKEN: ${ZAMMAD_API_TOKEN:?Set ZAMMAD_API_TOKEN}
+      ZAMMAD_EXPECTED_GROUP_ID: ${ZAMMAD_EXPECTED_GROUP_ID:-2}
+      ZAMMAD_SERVICE_USER_ID: ${ZAMMAD_SERVICE_USER_ID:-3}
+      ZAMMAD_TICKET_CUSTOMER_ID: ${ZAMMAD_TICKET_CUSTOMER_ID:-4}
+    command:
+      - bundle
+      - exec
+      - rails
+      - runner
+      - |
+        desired_token = ENV.fetch('ZAMMAD_API_TOKEN', '').strip
+        raise 'ZAMMAD_API_TOKEN is required' if desired_token.empty?
+
+        group = Group.find_by(name: 'AR-IMMS-P0') || Group.create!(
+          name: 'AR-IMMS-P0',
+          active: true,
+          updated_by_id: 1,
+          created_by_id: 1
+        )
+
+        ticket_obj = ObjectLookup.by_name('Ticket')
+        attr = ObjectManager::Attribute.find_by(object_lookup_id: ticket_obj, name: 'arimms_business_owner')
+        if attr.nil?
+          ObjectManager::Attribute.add(
+            force: true,
+            object: 'Ticket',
+            name: 'arimms_business_owner',
+            display: 'AR-IMMS Business Owner',
+            data_type: 'integer',
+            data_option: { default: nil, min: 1, max: 2_147_483_647, null: true },
+            editable: true,
+            active: true,
+            screens: {},
+            to_create: false,
+            to_migrate: false,
+            to_delete: false,
+            position: 1600,
+            created_by_id: 1,
+            updated_by_id: 1
+          )
+          ObjectManager::Attribute.migration_execute
+        end
+
+        agent_role = Role.find_by!(name: 'Agent')
+        admin_role = Role.find_by!(name: 'Admin')
+        customer_role = Role.find_by!(name: 'Customer')
+
+        service_user = User.find_by(login: 'arimms-service') || User.new(login: 'arimms-service')
+        service_user.assign_attributes(
+          email: 'arimms-service@system.local',
+          firstname: 'AR-IMMS',
+          lastname: 'Service',
+          active: true,
+          roles: [agent_role, admin_role],
+          group_ids_access_map: { group.id => ['full'] },
+          updated_by_id: 1,
+          created_by_id: 1
+        )
+        service_user.save!
+
+        customer_user = User.find_by(login: 'arimms-customer') || User.new(login: 'arimms-customer')
+        customer_user.assign_attributes(
+          email: 'arimms-customer@system.local',
+          firstname: 'AR-IMMS',
+          lastname: 'Customer',
+          active: true,
+          roles: [customer_role],
+          updated_by_id: 1,
+          created_by_id: 1
+        )
+        customer_user.save!
+
+        expected_group_id = Integer(ENV.fetch('ZAMMAD_EXPECTED_GROUP_ID', '2'))
+        expected_service_id = Integer(ENV.fetch('ZAMMAD_SERVICE_USER_ID', '3'))
+        expected_customer_id = Integer(ENV.fetch('ZAMMAD_TICKET_CUSTOMER_ID', '4'))
+        raise "Group ID mismatch: expected #{expected_group_id}, got #{group.id}" if group.id != expected_group_id
+        raise "Service user ID mismatch: expected #{expected_service_id}, got #{service_user.id}" if service_user.id != expected_service_id
+        raise "Customer user ID mismatch: expected #{expected_customer_id}, got #{customer_user.id}" if customer_user.id != expected_customer_id
+
+        required_permissions = ['ticket.agent', 'admin']
+        existing_rec = Token.find_by(action: 'api', token: desired_token, user_id: service_user.id)
+        unless existing_rec&.persistent && required_permissions.all? { |perm| existing_rec.check?(permission: perm) }
+          Token.where(user_id: service_user.id, action: 'api', name: 'arimms-core-ticket').delete_all
+          Token.where(token: desired_token).delete_all
+          tok = Token.create!(
+            action: 'api',
+            user_id: service_user.id,
+            name: 'arimms-core-ticket',
+            persistent: true,
+            preferences: { permission: required_permissions }
+          )
+          tok.update_column(:token, desired_token)
+        end
+        puts "Zammad seed ready: group=#{group.id} service=#{service_user.id} customer=#{customer_user.id}"
+    volumes:
+      - zammad-storage:/opt/zammad/storage
+      - zammad-tmp:/opt/zammad/tmp
+    networks: [zammad-private]
+  zammad-railsserver:
+    image: ${ZAMMAD_IMAGE:-ghcr.io/zammad/zammad:7.2.2-0048}
+    command: [zammad-railsserver]
+    restart: unless-stopped
+    depends_on:
+      zammad-seed: {condition: service_completed_successfully}
+    environment: *zammad-env
+    volumes:
+      - zammad-storage:/opt/zammad/storage
+      - zammad-tmp:/opt/zammad/tmp
+    networks: [zammad-private]
+  zammad-scheduler:
+    image: ${ZAMMAD_IMAGE:-ghcr.io/zammad/zammad:7.2.2-0048}
+    command: [zammad-scheduler]
+    restart: unless-stopped
+    depends_on:
+      zammad-seed: {condition: service_completed_successfully}
+    environment: *zammad-env
+    volumes:
+      - zammad-storage:/opt/zammad/storage
+      - zammad-tmp:/opt/zammad/tmp
+    networks: [zammad-private]
+  zammad-websocket:
+    image: ${ZAMMAD_IMAGE:-ghcr.io/zammad/zammad:7.2.2-0048}
+    command: [zammad-websocket]
+    restart: unless-stopped
+    depends_on:
+      zammad-seed: {condition: service_completed_successfully}
+    environment: *zammad-env
+    volumes:
+      - zammad-storage:/opt/zammad/storage
+      - zammad-tmp:/opt/zammad/tmp
+    networks: [zammad-private]
+  zammad-nginx:
+    image: ${ZAMMAD_IMAGE:-ghcr.io/zammad/zammad:7.2.2-0048}
+    command: [zammad-nginx]
+    restart: unless-stopped
+    depends_on:
+      zammad-railsserver: {condition: service_started}
+      zammad-websocket: {condition: service_started}
+    environment:
+      <<: *zammad-env
+      NGINX_PORT: '8080'
+      ZAMMAD_RAILSSERVER_HOST: zammad-railsserver
+      ZAMMAD_RAILSSERVER_PORT: '3000'
+      ZAMMAD_WEBSOCKET_HOST: zammad-websocket
+      ZAMMAD_WEBSOCKET_PORT: '6042'
+    networks: [zammad-private]
+  ticket-evidence-init:
+    image: alpine:3.21
+    restart: 'no'
+    command:
+      - sh
+      - -c
+      - chown -R 65532:65532 /var/lib/arimms/ticket-evidence && chmod 0700 /var/lib/arimms/ticket-evidence
+    volumes:
+      - ticket-evidence:/var/lib/arimms/ticket-evidence
   core-backend:
     image: *core-image
     restart: unless-stopped
@@ -161,6 +380,19 @@ services:
       FLEET_UNLINK_API_ENABLED: 'true'
       FLEET_OPERATION_SUBMISSION_KEY: ${FLEET_OPERATION_SUBMISSION_KEY:?Set FLEET_OPERATION_SUBMISSION_KEY}
       FLEET_ENROLLMENT_EVENT_KEY: ${FLEET_ENROLLMENT_EVENT_KEY:?Set FLEET_ENROLLMENT_EVENT_KEY}
+      # Ticket & Zammad integration
+      TICKET_API_ENABLED: ${TICKET_API_ENABLED:-true}
+      ZAMMAD_BASE_URL: http://zammad-nginx:8080
+      ZAMMAD_PRIVATE_HTTP_ORIGIN: http://zammad-nginx:8080
+      ZAMMAD_INSTANCE_KEY: ${ZAMMAD_INSTANCE_KEY:-arimms-prod-ticket-1}
+      ZAMMAD_READ_TIMEOUT_MS: ${ZAMMAD_READ_TIMEOUT_MS:-5000}
+      ZAMMAD_EXPECTED_GROUP_ID: ${ZAMMAD_EXPECTED_GROUP_ID:-2}
+      ZAMMAD_SERVICE_USER_ID: ${ZAMMAD_SERVICE_USER_ID:-3}
+      ZAMMAD_TICKET_CUSTOMER_ID: ${ZAMMAD_TICKET_CUSTOMER_ID:-4}
+      ZAMMAD_NON_HUMAN_USER_IDS: ${ZAMMAD_NON_HUMAN_USER_IDS:-[1,3,4]}
+      ZAMMAD_API_TOKEN: ${ZAMMAD_API_TOKEN:?Set ZAMMAD_API_TOKEN}
+      TICKET_EVIDENCE_DIRECTORY: /var/lib/arimms/ticket-evidence
+      TICKET_EVIDENCE_SIGNING_KEY: ${TICKET_EVIDENCE_SIGNING_KEY:?Set TICKET_EVIDENCE_SIGNING_KEY}
       # Email delivery
       MAIL_DRIVER: ${MAIL_DRIVER:-disabled}
       MAIL_FROM: ${MAIL_FROM:-}
@@ -173,15 +405,43 @@ services:
       # IAM account setup
       IAM_ACCOUNT_SETUP_URL: ${IAM_ACCOUNT_SETUP_URL:?Required}
       IAM_SETUP_TOKEN_ENCRYPTION_KEY: ${IAM_SETUP_TOKEN_ENCRYPTION_KEY:?Required}
-    volumes: *core-tls
+    volumes:
+      - type: bind
+        source: /opt/ar-imms/pki/core/client.crt
+        target: /run/fleet/tls/core-client.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /opt/ar-imms/pki/core/client.key
+        target: /run/fleet/tls/core-client.key
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /opt/ar-imms/pki/ca/fleet/root.crt
+        target: /run/fleet/tls/fleet-ca.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - ticket-evidence:/var/lib/arimms/ticket-evidence
     depends_on:
       core-init: {condition: service_completed_successfully}
       fleet-manager: {condition: service_started}
+      zammad-seed: {condition: service_completed_successfully}
+      zammad-nginx: {condition: service_started}
+      ticket-evidence-init: {condition: service_completed_successfully}
+    networks: [default, zammad-private]
     healthcheck:
       test: ['CMD', '/nodejs/bin/node', '-e', "fetch('http://127.0.0.1:8080/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
       timeout: 5s
       retries: 10
       start_period: 30s
+networks:
+  zammad-private:
+    internal: true
 volumes:
   restate-data: {}
+  zammad-postgres-data: {}
+  zammad-redis-data: {}
+  zammad-storage: {}
+  zammad-tmp: {}
+  ticket-evidence: {}
