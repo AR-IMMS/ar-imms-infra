@@ -34,18 +34,20 @@ Tests: `python -m unittest discover -s tests/bootstrap -v`. Runtime acceptance, 
 
 ## Coolify observability
 
-Create a separate Git-backed Docker Compose application using
-`/deploy/compose.observability.production.yaml`. Set `GRAFANA_ADMIN_PASSWORD`
-in Coolify, and route an HTTPS domain to Grafana on port 3000. Restrict access
-to authorized users. The initial admin password is not rotated by changing the
+Create a separate Git-backed Docker Compose application with base directory
+`/deploy` and Compose location `/compose.observability.production.yaml`.
+Set `GRAFANA_ADMIN_PASSWORD` and `TAILSCALE_BIND_ADDRESS` in Coolify; Grafana
+listens on port 13000 of that private host address. Restrict access to
+authorized users. The initial admin password is not rotated by changing the
 environment variable after Grafana's database has been initialized.
 
-The stack mounts files from `configs/observability/` in the repository and uses
-named volumes for Prometheus, Grafana, Tempo and Loki. Verify Coolify resolves
-the mounts and preserves the volumes across deployments; back up persistent data.
-Image overrides and `PROMETHEUS_RETENTION` are optional; defaults match
-`deploy/.env.example`. Check image architecture and production capacity before
-deployment.
+Compose builds the configuration files from `configs/observability/` into the
+service images, avoiding host bind mounts outside the Coolify application
+directory. Coolify needs access to `configs/observability/` as the build context.
+Named volumes store Prometheus, Grafana, Tempo and Loki data; preserve and back
+them up across deployments. Image overrides and `PROMETHEUS_RETENTION` are
+optional; defaults match `deploy/.env.example`. Check image architecture and
+production capacity before deployment.
 
 The gateway's unauthenticated platform OTLP ports 4327 (gRPC) and 4328 (HTTP)
 bind to loopback by default. For cross-host collection, set `OTEL_BIND_ADDRESS`

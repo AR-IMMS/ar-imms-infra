@@ -1,21 +1,23 @@
 # Standalone Coolify resource; do not merge with the local or backend stack.
 services:
   otel-gateway:
-    image: ${OTEL_GATEWAY_IMAGE:-otel/opentelemetry-collector@sha256:e495787f07dbe432ce763ebaf5bc3d113850e9eee2250ade7a3da6a882d0d69a}
+    build:
+      context: ../configs/observability
+      dockerfile_inline: |
+        FROM ${OTEL_GATEWAY_IMAGE:-otel/opentelemetry-collector@sha256:e495787f07dbe432ce763ebaf5bc3d113850e9eee2250ade7a3da6a882d0d69a}
+        COPY otel-gateway/gateway-config.yaml /etc/otelcol-contrib/config.yaml
     command: [--config=/etc/otelcol-contrib/config.yaml]
     restart: unless-stopped
     ports:
       - '${OTEL_BIND_ADDRESS:-127.0.0.1}:4327:4327'
       - '${OTEL_BIND_ADDRESS:-127.0.0.1}:4328:4328'
-    volumes:
-      - type: bind
-        source: ../configs/observability/otel-gateway/gateway-config.yaml
-        target: /etc/otelcol-contrib/config.yaml
-        read_only: true
-        bind: {create_host_path: false}
     networks: [observability]
   prometheus:
-    image: ${PROMETHEUS_IMAGE:-prom/prometheus@sha256:5ce7540c3c00ef4ab0c9d2c995c6a5b9c421f44b4a115d97a2c7af3b1c21cbb0}
+    build:
+      context: ../configs/observability
+      dockerfile_inline: |
+        FROM ${PROMETHEUS_IMAGE:-prom/prometheus@sha256:5ce7540c3c00ef4ab0c9d2c995c6a5b9c421f44b4a115d97a2c7af3b1c21cbb0}
+        COPY prometheus/prometheus.yml /etc/prometheus/prometheus.yml
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -23,15 +25,16 @@ services:
       - --web.enable-remote-write-receiver
     restart: unless-stopped
     volumes:
-      - type: bind
-        source: ../configs/observability/prometheus/prometheus.yml
-        target: /etc/prometheus/prometheus.yml
-        read_only: true
-        bind: {create_host_path: false}
       - prometheus-data:/prometheus
     networks: [observability]
   grafana:
-    image: ${GRAFANA_IMAGE:-grafana/grafana@sha256:121a7a9ece6dc10b969f1f96eed64b4f07dfac0d0b8abc070f7cb83bbde86f63}
+    build:
+      context: ../configs/observability
+      dockerfile_inline: |
+        FROM ${GRAFANA_IMAGE:-grafana/grafana@sha256:121a7a9ece6dc10b969f1f96eed64b4f07dfac0d0b8abc070f7cb83bbde86f63}
+        COPY grafana/provisioning /etc/grafana/provisioning
+        COPY grafana/dashboards /etc/grafana/dashboards/ar-imms
+        COPY grafana/coolify-dashboards.yaml /etc/grafana/provisioning/dashboards/ar-imms.yaml
     restart: unless-stopped
     depends_on: [prometheus, tempo, loki]
     ports:
@@ -41,39 +44,27 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
     volumes:
       - grafana-data:/var/lib/grafana
-      - type: bind
-        source: ../configs/observability/grafana/provisioning
-        target: /etc/grafana/provisioning
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: ../configs/observability/grafana/dashboards
-        target: /var/lib/grafana/dashboards/ar-imms
-        read_only: true
-        bind: {create_host_path: false}
     networks: [observability]
   tempo:
-    image: ${TEMPO_IMAGE:-grafana/tempo:3.1.1}
+    build:
+      context: ../configs/observability
+      dockerfile_inline: |
+        FROM ${TEMPO_IMAGE:-grafana/tempo:3.1.1}
+        COPY tempo/tempo.yaml /etc/tempo/tempo.yaml
     command: [-target=all, -config.file=/etc/tempo/tempo.yaml]
     restart: unless-stopped
     volumes:
-      - type: bind
-        source: ../configs/observability/tempo/tempo.yaml
-        target: /etc/tempo/tempo.yaml
-        read_only: true
-        bind: {create_host_path: false}
       - tempo-data:/var/tempo
     networks: [observability]
   loki:
-    image: ${LOKI_IMAGE:-grafana/loki:3.4.2}
+    build:
+      context: ../configs/observability
+      dockerfile_inline: |
+        FROM ${LOKI_IMAGE:-grafana/loki:3.4.2}
+        COPY loki/loki.yaml /etc/loki/loki.yaml
     command: [-target=all, -config.file=/etc/loki/loki.yaml]
     restart: unless-stopped
     volumes:
-      - type: bind
-        source: ../configs/observability/loki/loki.yaml
-        target: /etc/loki/loki.yaml
-        read_only: true
-        bind: {create_host_path: false}
       - loki-data:/loki
     networks: [observability]
 networks:
