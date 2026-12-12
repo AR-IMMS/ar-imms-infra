@@ -78,8 +78,15 @@ group = Group.find_by(name: 'AR-IMMS-P0') || Group.create!(
 )
 
 ticket_obj = ObjectLookup.by_name('Ticket')
+desired_screens = {
+  'create_middle' => { 'ticket.agent' => { 'shown' => true, 'required' => false } },
+  'edit'          => { 'ticket.agent' => { 'shown' => true, 'required' => false } },
+  'view'          => { 'ticket.agent' => { 'shown' => true, 'required' => false } },
+}
+Ticket.reset_column_information
+needs_column = !Ticket.column_names.include?('arimms_business_owner')
 attr = ObjectManager::Attribute.find_by(object_lookup_id: ticket_obj, name: 'arimms_business_owner')
-if attr.nil?
+if attr.nil? || needs_column || attr.screens.blank?
   ObjectManager::Attribute.add(
     force: true,
     object: 'Ticket',
@@ -89,16 +96,18 @@ if attr.nil?
     data_option: { default: nil, min: 1, max: 2_147_483_647, null: true },
     editable: true,
     active: true,
-    screens: {},
-    to_create: false,
-    to_migrate: false,
+    screens: desired_screens,
+    to_create: needs_column,
+    to_migrate: needs_column,
     to_delete: false,
     position: 1600,
     created_by_id: 1,
     updated_by_id: 1
   )
-  ObjectManager::Attribute.migration_execute
+  ObjectManager::Attribute.migration_execute if needs_column
+  Ticket.reset_column_information
 end
+raise 'arimms_business_owner column missing on tickets table' unless Ticket.column_names.include?('arimms_business_owner')
 
 agent_role = Role.find_by!(name: 'Agent')
 admin_role = Role.find_by!(name: 'Admin')
