@@ -86,3 +86,53 @@ For each URI, POST `/deployments` with `{"uri":"<URI>","dry_run":true,"force":tr
 - Verify no private service port is publicly reachable. Back up Restate state and deployment-specific key material. Enrollment/OpAMP access from remote agents, OTLP ingress and observability remain deferred; do not issue real enrollment invitations until the advertised endpoint is reachable and validated.
 
 No production rollout has been executed by this patch. Coolify UI behavior, host file permissions, Atlas connectivity, and runtime registration are deployment acceptance checks. Do not use `down -v` or global prune.
+
+## 5. Tailscale Private Management Plane (Telemetry Agent / DC Rack Nodes)
+
+When connecting native `telemetry-agent` rack nodes over Tailscale (zero public management/telemetry ports):
+
+### 5.1 Coolify environment variables
+
+In the **Backend** Coolify resource (`deploy/compose.production.yaml`):
+
+- `TAILSCALE_BIND_ADDRESS`: Private Tailscale IPv4 address of the OVH host (binds Fleet `28081`, OpAMP `28082`, and `otlp-ingress` `14319` strictly on the Tailscale interface).
+- `FLEET_OPAMP_ENDPOINT`: `wss://<OVH-TAILSCALE-HOST>:28082/v1/opamp` (e.g. `wss://ar-imms-ovh-sg-01.tailfd1840.ts.net:28082/v1/opamp`).
+- `OTLP_INGRESS_GATEWAY_ORIGIN`: `http://<OVH-TAILSCALE-IP>:4318` (targets `otel-gateway`'s `otlp/managed` receiver on the shared OVH host).
+
+In the **Observability** Coolify resource (`deploy/compose.observability.production.yaml`):
+
+- `OTEL_BIND_ADDRESS`: Private Tailscale IPv4 address of the OVH host so `otel-gateway` listens on `:4318`, `:4327`, and `:4328` on the Tailscale interface without exposing them publicly.
+
+### 5.2 Reissue Tailscale server certificates on OVH
+
+Before redeploying, run the idempotent reissue helper on the OVH host to add the Tailscale MagicDNS hostname and Tailscale IPv4 SANs to `fleet/server` and `ingress/server` and install all 11 runtime PKI files under `/opt/ar-imms/pki` (`65532:65532`, mode `400`) without altering Root CAs or client certificates:
+
+```bash
+sudo bash scripts/reissue-tailscale-server-certs.sh \
+  --tailscale-host ar-imms-ovh-sg-01.tailfd1840.ts.net \
+  --tailscale-ip <OVH-TAILSCALE-IP>
+```
+
+### 5.3 Rack node onboarding (`telemetry-agent`)
+
+1. Copy **only** the two public root CA certificates from OVH to each rack node (never copy `.key` files):
+   - `/opt/ar-imms/pki/ca/fleet/root.crt` → e.g. `fleet-root.crt`
+   - `/opt/ar-imms/pki/ca/ingress/root.crt` → e.g. `ingress-root.crt`
+2. Issue an invitation token via Core Backend (`/api/docs` or authenticated `POST /api/v1/fleet/enrollment-tokens`).
+3. On the rack node (Windows Administrator PowerShell or Linux root shell, connected to the same tailnet):
+
+```powershell
+agentctl install `
+  --opamp-server-url "wss://ar-imms-ovh-sg-01.tailfd1840.ts.net:28082/v1/opamp" `
+  --gateway-endpoint "https://ar-imms-ovh-sg-01.tailfd1840.ts.net:14319" `
+  --otlp-ca-file "C:\path\to\ingress-root.crt" `
+  --env prod
+
+$env:AR_IMMS_FLEET_INVITATION_TOKEN = "<invitation-token>"
+agentctl enroll `
+  --fleet-origin "https://ar-imms-ovh-sg-01.tailfd1840.ts.net:28081" `
+  --fleet-ca-file "C:\path\to\fleet-root.crt" `
+  --provision-supervisor
+
+agentctl status
+```
