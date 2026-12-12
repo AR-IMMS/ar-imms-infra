@@ -9,6 +9,7 @@ services:
     command: [--config=/etc/otelcol-contrib/config.yaml]
     restart: unless-stopped
     ports:
+      - '${OTEL_BIND_ADDRESS:-127.0.0.1}:4318:4318'
       - '${OTEL_BIND_ADDRESS:-127.0.0.1}:4327:4327'
       - '${OTEL_BIND_ADDRESS:-127.0.0.1}:4328:4328'
     networks: [observability]

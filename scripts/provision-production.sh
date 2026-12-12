@@ -26,9 +26,17 @@ fi
 if [[ ! -d $issuer/generated/pki-three ]]; then
   [[ -z $(find "$runtime" -type f -print -quit) ]] || fail 'Restore original issuer PKI'
 fi
-bash "$issuer/pki/provision.sh" --topology three --config "$issuer/pki/config.example.json" --password-file "$secrets/ca.password"
+pki_config=$issuer/pki-config.json
+[[ -f $pki_config ]] || pki_config=$issuer/pki/config.example.json
+bash "$issuer/pki/provision.sh" --topology three --config "$pki_config" --password-file "$secrets/ca.password"
 issued=$issuer/generated/pki-three
-for path in core/client.crt core/client.key fleet/server.crt fleet/server.key ca/fleet/root.crt ca/client/root.crt; do
+for path in \
+  core/client.crt core/client.key \
+  fleet/server.crt fleet/server.key \
+  ingress/server.crt ingress/server.key \
+  ingress/client.crt ingress/client.key \
+  ca/fleet/root.crt ca/ingress/root.crt ca/client/root.crt
+do
   dest=$runtime/$path
   install -d -m 700 "$(dirname "$dest")"
   if [[ -e $dest ]]; then

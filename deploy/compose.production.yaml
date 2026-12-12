@@ -45,6 +45,7 @@ x-core-tls: &core-tls
     read_only: true
     bind: {create_host_path: false}
 x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:397e55f558b14bcb7d3fcdd1406f377bee87a3a7b68058dce86c8aae40b15159
+x-otlp-ingress-image: &otlp-ingress-image ghcr.io/ar-imms/otlp-ingress@sha256:e6413738697853c0c4bc125e4f8a69a0df32405f6c4d639222dae70b5e9b8cae
 services:
   restate:
     image: docker.restate.dev/restatedev/restate:1.8.1-hotfix.3
@@ -69,6 +70,9 @@ services:
     restart: unless-stopped
     init: true
     stop_grace_period: 15s
+    ports:
+      - '${TAILSCALE_BIND_ADDRESS:?Set TAILSCALE_BIND_ADDRESS}:28081:18081'
+      - '${TAILSCALE_BIND_ADDRESS:?Set TAILSCALE_BIND_ADDRESS}:28082:18082'
     environment:
       FLEET_MONGODB_URI: ${FLEET_MONGODB_URI:?Set FLEET_MONGODB_URI}
       FLEET_MONGODB_DATABASE: ar_imms_fleet
@@ -111,6 +115,49 @@ services:
         bind: {create_host_path: false}
     depends_on:
       restate: {condition: service_started}
+  otlp-ingress:
+    image: *otlp-ingress-image
+    restart: unless-stopped
+    init: true
+    ports:
+      - '${TAILSCALE_BIND_ADDRESS:?Set TAILSCALE_BIND_ADDRESS}:14319:4317'
+    environment:
+      OTLP_INGRESS_LISTEN: ':4317'
+      OTLP_INGRESS_TLS_CERT_FILE: /run/otlp-ingress/server.crt
+      OTLP_INGRESS_TLS_KEY_FILE: /run/otlp-ingress/server.key
+      OTLP_INGRESS_FLEET_ORIGIN: https://fleet-manager:18081
+      OTLP_INGRESS_FLEET_CA_FILE: /run/otlp-ingress/fleet-ca.crt
+      OTLP_INGRESS_FLEET_CLIENT_CERT_FILE: /run/otlp-ingress/fleet-client.crt
+      OTLP_INGRESS_FLEET_CLIENT_KEY_FILE: /run/otlp-ingress/fleet-client.key
+      OTLP_INGRESS_GATEWAY_ORIGIN: ${OTLP_INGRESS_GATEWAY_ORIGIN:?Set OTLP_INGRESS_GATEWAY_ORIGIN}
+    volumes:
+      - type: bind
+        source: /opt/ar-imms/pki/ingress/server.crt
+        target: /run/otlp-ingress/server.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /opt/ar-imms/pki/ingress/server.key
+        target: /run/otlp-ingress/server.key
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /opt/ar-imms/pki/ingress/client.crt
+        target: /run/otlp-ingress/fleet-client.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /opt/ar-imms/pki/ingress/client.key
+        target: /run/otlp-ingress/fleet-client.key
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /opt/ar-imms/pki/ca/fleet/root.crt
+        target: /run/otlp-ingress/fleet-ca.crt
+        read_only: true
+        bind: {create_host_path: false}
+    depends_on:
+      fleet-manager: {condition: service_started}
   core-init:
     image: *core-image
     restart: 'no'
