@@ -118,18 +118,20 @@ def start(root, settings, core, fleet):
     compose(root,'config','--quiet')
     compose(root,'up','-d','--wait','--wait-timeout','180','mongodb','restate','otel-gateway','prometheus','tempo','grafana')
     restate_identity(root,core,fleet)
-    compose(root,'build','core-backend','fleet-manager')
+    compose(root,'build','core-backend','fleet-manager','sre-agent')
     build_ingress(root, settings, 'ar-imms-local/otlp-ingress:slice02')
     compose(root,'up','-d','fleet-manager')
     for command in ('dist/app/commands/migrate-mongodb.js', 'dist/modules/iam/scripts/seed-initial-admin.js'):
         compose(root,'run','--rm','--no-deps','-e','RESTATE_HOST_ENABLED=false','-e','FLEET_UNLINK_API_ENABLED=false',
+                '-e','INCIDENT_AUTO_INVESTIGATION_ENABLED=false',
                 'core-backend','-e',f"delete process.env.FLEET_ENROLLMENT_EVENT_KEY;require('./{command}')")
-    compose(root,'up','-d','--wait','--wait-timeout','180','core-backend','otlp-ingress')
+    compose(root,'up','-d','--wait','--wait-timeout','180','core-backend','otlp-ingress','sre-agent')
     admin='http://127.0.0.1:'+settings['RESTATE_ADMIN_HOST_PORT']
     register(admin,'http://fleet-manager:9081',{'FleetIdentityLifecycle':False,
                 'AgentReconciler':True,'BulkDeploymentWorkflow':True})
     register(admin,'http://core-backend:9080',{'FleetEnrollmentEvents':False,'AgentUnlinkWorkflow':False,
-                'FleetEnrollmentEventIngress':True,'FleetOperationSubmission':True})
+                'FleetEnrollmentEventIngress':True,'FleetOperationSubmission':True,
+                'IncidentInvestigationIngress':True,'IncidentInvestigationWorkflow':False})
     smoke(root,settings)
 
 
