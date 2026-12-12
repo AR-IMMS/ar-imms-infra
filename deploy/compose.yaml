@@ -74,10 +74,11 @@ services:
       FLEET_CLIENT_KEY_FILE: /run/fleet/tls/core-client.key
       RESTATE_INGRESS_URL: http://restate:8080
       RESTATE_HOST_ENABLED: "false"
+      MONITORING_GRAFANA_WEBHOOK_TOKEN: ${MONITORING_GRAFANA_WEBHOOK_TOKEN:-}
     depends_on:
       mongodb: {condition: service_healthy}
       fleet-manager: {condition: service_started}
-    networks: [application, platform-telemetry]
+    networks: [application, platform-telemetry, monitoring-webhook]
   restate:
     image: docker.restate.dev/restatedev/restate:1.8.1-hotfix.3
     restart: unless-stopped
@@ -147,6 +148,10 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
+      MONITORING_GRAFANA_WEBHOOK_TOKEN: ${MONITORING_GRAFANA_WEBHOOK_TOKEN:-}
+      GF_UNIFIED_ALERTING_STATE_HISTORY_ENABLED: "true"
+      GF_UNIFIED_ALERTING_STATE_HISTORY_BACKEND: "loki"
+      GF_UNIFIED_ALERTING_STATE_HISTORY_LOKI_REMOTE_URL: "http://loki:3100"
     volumes:
       - grafana-data:/var/lib/grafana
       - type: bind
@@ -159,7 +164,7 @@ services:
         target: /var/lib/grafana/dashboards/ar-imms
         read_only: true
         bind: {create_host_path: false}
-    networks: [observability]
+    networks: [observability, monitoring-webhook]
   tempo:
     image: ${TEMPO_IMAGE:?Set TEMPO_IMAGE}
     command:
@@ -193,6 +198,8 @@ services:
 networks:
   application: {}
   observability: {}
+  monitoring-webhook:
+    internal: true
   platform-telemetry:
     internal: true
 volumes:

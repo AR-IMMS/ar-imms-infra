@@ -1,0 +1,14 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: ar-imms-core-webhook
+    receivers:
+      - uid: arimms-core-webhook
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: http://core-backend:8080/api/v1/monitoring/alerts/grafana
+          httpMethod: POST
+          authorization_scheme: Bearer
+          authorization_credentials: $MONITORING_GRAFANA_WEBHOOK_TOKEN

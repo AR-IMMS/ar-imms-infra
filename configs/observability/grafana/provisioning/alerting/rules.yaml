@@ -1,0 +1,238 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: ar-imms-baseline-rules
+    folder: AR-IMMS Alerts
+    interval: 30s
+    rules:
+      - uid: arimms_host_cpu_high
+        title: Host CPU Utilization High
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: OK
+        labels:
+          signal_class: metric
+          severity: high
+        annotations:
+          summary: "Host {{ $labels.host_name }} CPU utilization above 85%"
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: '1 - avg by (host_name, os_type) (rate(system_cpu_time_seconds_total{state="idle"}[2m]))'
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.85]
+              refId: C
+
+      - uid: arimms_workload_memory_high
+        title: Workload Memory Usage High
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: OK
+        labels:
+          signal_class: metric
+          severity: high
+        annotations:
+          summary: "Container {{ $labels.container_name }} on {{ $labels.host_name }} memory ratio above 85%"
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'max by (container_name, host_name) (container_memory_usage_total_bytes / (container_memory_usage_limit_bytes > 0))'
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.85]
+              refId: C
+
+      - uid: arimms_service_error_rate_high
+        title: Service Error Rate High
+        condition: C
+        for: 30s
+        noDataState: OK
+        execErrState: OK
+        labels:
+          signal_class: trace
+          severity: critical
+        annotations:
+          summary: "Service {{ $labels.service }} on {{ $labels.host_name }} error rate above 5%"
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'sum by (service, host_name) (rate(traces_spanmetrics_calls_total{status_code="STATUS_CODE_ERROR"}[2m])) / clamp_min(sum by (service, host_name) (rate(traces_spanmetrics_calls_total[2m])), 0.001)'
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.05]
+              refId: C
+
+      - uid: arimms_service_latency_p95_high
+        title: Service P95 Latency High
+        condition: C
+        for: 1m
+        noDataState: OK
+        execErrState: OK
+        labels:
+          signal_class: trace
+          severity: high
+        annotations:
+          summary: "Service {{ $labels.service }} on {{ $labels.host_name }} p95 latency above 500ms"
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'histogram_quantile(0.95, sum by (le, service, host_name) (rate(traces_spanmetrics_latency_bucket[2m])))'
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.5]
+              refId: C
+
+      - uid: arimms_service_error_log_burst
+        title: Service Error Log Burst
+        condition: C
+        for: 30s
+        noDataState: OK
+        execErrState: OK
+        labels:
+          signal_class: log
+          severity: high
+        annotations:
+          summary: "Service {{ $labels.service_name }} on {{ $labels.host_name }} logged >10 error patterns in 2m"
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: loki
+            model:
+              expr: 'sum by (service_name, host_name) (count_over_time({service_name=~".+"} |~ "(?i)(error|exception|panic|oom|failed|timeout)" [2m]))'
+              queryType: range
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [10]
+              refId: C

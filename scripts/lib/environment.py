@@ -201,6 +201,17 @@ def provision(root, existing_state=False):
     if len(csrf) < 32:
         raise BootstrapError('Invalid IAM_BROWSER_CSRF_SECRET')
     settings['IAM_BROWSER_CSRF_SECRET'] = core['IAM_BROWSER_CSRF_SECRET'] = csrf
+    webhook_token = settings.get('MONITORING_GRAFANA_WEBHOOK_TOKEN') or core.get('MONITORING_GRAFANA_WEBHOOK_TOKEN')
+    if (
+        settings.get('MONITORING_GRAFANA_WEBHOOK_TOKEN')
+        and core.get('MONITORING_GRAFANA_WEBHOOK_TOKEN')
+        and settings['MONITORING_GRAFANA_WEBHOOK_TOKEN'] != core['MONITORING_GRAFANA_WEBHOOK_TOKEN']
+    ):
+        raise BootstrapError('Conflicting MONITORING_GRAFANA_WEBHOOK_TOKEN')
+    webhook_token = webhook_token or secrets.token_urlsafe(32)
+    if len(webhook_token) < 16:
+        raise BootstrapError('Invalid MONITORING_GRAFANA_WEBHOOK_TOKEN')
+    settings['MONITORING_GRAFANA_WEBHOOK_TOKEN'] = core['MONITORING_GRAFANA_WEBHOOK_TOKEN'] = webhook_token
     for values,key in [(fleet,'FLEET_ENROLLMENT_ENCRYPTION_KEY'),(core,'AGENT_ENROLLMENT_RECOVERY_KEY')]:
         validate_key(require_value(values,key,lambda:base64.b64encode(secrets.token_bytes(32)).decode(),existing_state),key,'base64')
     shared_key(core,fleet,existing_state)
