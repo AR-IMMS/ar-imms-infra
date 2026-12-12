@@ -34,7 +34,8 @@ services:
     image: ${GRAFANA_IMAGE:-grafana/grafana@sha256:121a7a9ece6dc10b969f1f96eed64b4f07dfac0d0b8abc070f7cb83bbde86f63}
     restart: unless-stopped
     depends_on: [prometheus, tempo, loki]
-    expose: ['3000']
+    ports:
+    - "${TAILSCALE_BIND_ADDRESS}:13000:3000"
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
