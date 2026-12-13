@@ -14,6 +14,7 @@ x-core-env: &core-env
   FLEET_CA_CERTIFICATE_FILE: /run/fleet/tls/fleet-ca.crt
   FLEET_CLIENT_CERTIFICATE_FILE: /run/fleet/tls/core-client.crt
   FLEET_CLIENT_KEY_FILE: /run/fleet/tls/core-client.key
+  NATS_URL: nats://nats:4222
   RESTATE_INGRESS_URL: http://restate:8080
   RESTATE_IDENTITY_KEYS: ${RESTATE_IDENTITY_KEYS:?Set RESTATE_IDENTITY_KEYS}
   RESTATE_ALLOW_UNSIGNED_REQUESTS: 'false'
@@ -47,6 +48,18 @@ x-core-tls: &core-tls
 x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:397e55f558b14bcb7d3fcdd1406f377bee87a3a7b68058dce86c8aae40b15159
 x-otlp-ingress-image: &otlp-ingress-image ghcr.io/ar-imms/otlp-ingress@sha256:e6413738697853c0c4bc125e4f8a69a0df32405f6c4d639222dae70b5e9b8cae
 services:
+  nats:
+    image: ${NATS_IMAGE:-nats:2.11-alpine}
+    restart: unless-stopped
+    command: ['-js', '-sd', '/data/jetstream', '-m', '8222']
+    volumes:
+      - nats-data:/data/jetstream
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8222/healthz']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
   restate:
     image: docker.restate.dev/restatedev/restate:1.8.1-hotfix.3
     restart: unless-stopped
@@ -90,13 +103,7 @@ services:
       OPAMP_LISTEN_ADDRESS: 0.0.0.0:18082
       OPAMP_TLS_CERT_FILE: /run/fleet/tls/server.crt
       OPAMP_TLS_KEY_FILE: /run/fleet/tls/server.key
-      RESTATE_HOST_ENABLED: 'true'
-      RESTATE_HOST_ADDRESS: 0.0.0.0
-      RESTATE_HOST_PORT: '9081'
-      RESTATE_ALLOW_UNSIGNED_REQUESTS: 'false'
-      RESTATE_IDENTITY_KEYS: ${RESTATE_IDENTITY_KEYS:?Set RESTATE_IDENTITY_KEYS}
-      RESTATE_ENROLLMENT_INGRESS_URL: http://restate:8080
-      FLEET_ENROLLMENT_EVENT_KEY: ${FLEET_ENROLLMENT_EVENT_KEY:?Set FLEET_ENROLLMENT_EVENT_KEY}
+      FLEET_NATS_URL: nats://nats:4222
     volumes:
       - type: bind
         source: /opt/ar-imms/pki/fleet/server.crt
@@ -114,7 +121,7 @@ services:
         read_only: true
         bind: {create_host_path: false}
     depends_on:
-      restate: {condition: service_started}
+      nats: {condition: service_healthy}
   otlp-ingress:
     image: *otlp-ingress-image
     restart: unless-stopped
@@ -164,14 +171,11 @@ services:
     environment:
       <<: *core-env
       RESTATE_HOST_ENABLED: 'false'
-      FLEET_UNLINK_API_ENABLED: 'false'
       TICKET_API_ENABLED: 'false'
       IAM_BOOTSTRAP_USER_ID: ${IAM_BOOTSTRAP_USER_ID:-00000000-0000-4000-8000-000000000001}
       IAM_BOOTSTRAP_USERNAME: ${IAM_BOOTSTRAP_USERNAME:-it-admin}
       IAM_BOOTSTRAP_EMAIL: ${IAM_BOOTSTRAP_EMAIL:?Set IAM_BOOTSTRAP_EMAIL}
       IAM_BOOTSTRAP_PASSWORD: ${IAM_BOOTSTRAP_PASSWORD:?Set IAM_BOOTSTRAP_PASSWORD}
-      FLEET_ENROLLMENT_EVENT_KEY: ''
-      FLEET_OPERATION_SUBMISSION_KEY: ''
     volumes: *core-tls
     depends_on:
       fleet-manager: {condition: service_started}
@@ -182,11 +186,8 @@ services:
         const { spawnSync } = require('node:child_process');
 
         const env = { ...process.env };
-        delete env.FLEET_ENROLLMENT_EVENT_KEY;
-        delete env.FLEET_OPERATION_SUBMISSION_KEY;
 
         env.RESTATE_HOST_ENABLED = 'false';
-        env.FLEET_UNLINK_API_ENABLED = 'false';
         env.TICKET_API_ENABLED = 'false';
 
         for (const script of [
@@ -434,9 +435,6 @@ services:
       RESTATE_HOST_ENABLED: 'true'
       RESTATE_HOST_ADDRESS: 0.0.0.0
       RESTATE_HOST_PORT: '9080'
-      FLEET_UNLINK_API_ENABLED: 'true'
-      FLEET_OPERATION_SUBMISSION_KEY: ${FLEET_OPERATION_SUBMISSION_KEY:?Set FLEET_OPERATION_SUBMISSION_KEY}
-      FLEET_ENROLLMENT_EVENT_KEY: ${FLEET_ENROLLMENT_EVENT_KEY:?Set FLEET_ENROLLMENT_EVENT_KEY}
       # Ticket & Zammad integration
       TICKET_API_ENABLED: ${TICKET_API_ENABLED:-true}
       ZAMMAD_BASE_URL: http://zammad-nginx:8080
@@ -492,6 +490,7 @@ services:
         bind: {create_host_path: false}
       - ticket-evidence:/var/lib/arimms/ticket-evidence
     depends_on:
+      nats: {condition: service_healthy}
       core-init: {condition: service_completed_successfully}
       fleet-manager: {condition: service_started}
       zammad-seed: {condition: service_completed_successfully}
@@ -508,6 +507,7 @@ networks:
   zammad-private:
     internal: true
 volumes:
+  nats-data: {}
   restate-data: {}
   zammad-postgres-data: {}
   zammad-redis-data: {}

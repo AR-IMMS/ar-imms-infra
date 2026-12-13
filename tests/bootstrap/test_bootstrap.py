@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'scripts/lib'))
-from environment import BootstrapError, provision, read_env, write_private, render, shared_key, validate_key
+from environment import BootstrapError, provision, read_env, write_private, render, validate_key
 from deployment import register
 from consumer import configure_repo
 
@@ -33,11 +33,18 @@ class ProvisionTests(unittest.TestCase):
     def test_fresh_and_repeat_preserve_secrets(self):
         first=provision(self.root); second=provision(self.root,True)
         self.assertEqual(first,second)
-        self.assertEqual(first[1]['FLEET_ENROLLMENT_EVENT_KEY'],first[2]['FLEET_ENROLLMENT_EVENT_KEY'])
-        self.assertNotEqual(first[1]['FLEET_OPERATION_SUBMISSION_KEY'],first[2]['FLEET_ENROLLMENT_EVENT_KEY'])
+        self.assertNotIn('FLEET_ENROLLMENT_EVENT_KEY',first[1])
+        self.assertNotIn('FLEET_OPERATION_SUBMISSION_KEY',first[1])
+        self.assertNotIn('FLEET_ENROLLMENT_EVENT_KEY',first[2])
         self.assertNotEqual(first[0]['GRAFANA_ADMIN_PASSWORD'],'admin123')
         self.assertTrue((self.root/'generated/iam/iam-jwt-private.pem').exists())
         self.assertEqual(read_env(self.root/'deploy/env/core.env'),first[1])
+        sre_env = read_env(self.root/'deploy/env/sre-agent.env')
+        self.assertEqual(first[1]['MONITORING_SRE_AGENT_TOKEN'], sre_env['MONITORING_SRE_AGENT_TOKEN'])
+        self.assertEqual(first[1]['SRE_AGENT_DISPATCH_TOKEN'], sre_env['SRE_AGENT_DISPATCH_TOKEN'])
+        self.assertEqual(first[1]['INCIDENT_AUTO_INVESTIGATION_ENABLED'], 'true')
+        self.assertGreaterEqual(len(first[1]['INCIDENT_INVESTIGATION_SUBMISSION_KEY']), 32)
+        self.assertEqual(sre_env['GEMINI_MODEL'], 'gemini-2.5-flash')
         if os.name!='nt':self.assertEqual((self.root/'deploy/env/core.env').stat().st_mode&0o777,0o600)
 
     def test_existing_missing_state_fails(self):
@@ -47,20 +54,30 @@ class ProvisionTests(unittest.TestCase):
         path=self.root/'deploy/.env';write_private(self.root,path,render({'CORE_API_HOST_PORT':'19000'}))
         self.assertEqual(provision(self.root)[0]['CORE_API_HOST_PORT'],'19000')
 
-    def test_grpc_cutover_removes_obsolete_transport_settings(self):
+    def test_grpc_cutover_removes_obsolete_transport_and_fleet_restate_settings(self):
         settings, core, fleet = provision(self.root)
         settings['FLEET_MANAGER_BASE_URL'] = 'https://fleet-manager:18081/internal/v1/'
         core['FLEET_MANAGER_BASE_URL'] = settings['FLEET_MANAGER_BASE_URL']
         core['FLEET_MANAGER_GRPC_TARGET'] = 'old-host:18083'
+        core['FLEET_ENROLLMENT_EVENT_KEY'] = 'a' * 64
+        core['FLEET_OPERATION_SUBMISSION_KEY'] = 'b' * 64
+        core['FLEET_UNLINK_API_ENABLED'] = 'true'
+        fleet['FLEET_ENROLLMENT_EVENT_KEY'] = 'a' * 64
+        fleet['RESTATE_ENROLLMENT_INGRESS_URL'] = 'http://restate:8080'
+        fleet['RESTATE_HOST_ENABLED'] = 'true'
         write_private(self.root,self.root/'deploy/.env',render(settings))
         write_private(self.root,self.root/'deploy/env/core.env',render(core))
+        write_private(self.root,self.root/'deploy/env/fleet.env',render(fleet))
         new_settings, new_core, new_fleet = provision(self.root,True)
         for values in (new_settings, new_core):
             self.assertNotIn('FLEET_MANAGER_BASE_URL', values)
             self.assertNotIn('FLEET_MANAGER_GRPC_TARGET', values)
+        for key in ('FLEET_ENROLLMENT_EVENT_KEY', 'FLEET_OPERATION_SUBMISSION_KEY', 'FLEET_UNLINK_API_ENABLED'):
+            self.assertNotIn(key, new_core)
+        for key in ('FLEET_ENROLLMENT_EVENT_KEY', 'RESTATE_ENROLLMENT_INGRESS_URL', 'RESTATE_HOST_ENABLED'):
+            self.assertNotIn(key, new_fleet)
         self.assertEqual(core['IAM_JWT_PRIVATE_KEY'], new_core['IAM_JWT_PRIVATE_KEY'])
-        self.assertEqual(core['FLEET_ENROLLMENT_EVENT_KEY'], new_core['FLEET_ENROLLMENT_EVENT_KEY'])
-        self.assertEqual(fleet, new_fleet)
+        self.assertEqual(fleet['FLEET_ENROLLMENT_ENCRYPTION_KEY'], new_fleet['FLEET_ENROLLMENT_ENCRYPTION_KEY'])
 
     def test_invalid_and_duplicate_env(self):
         path=self.root/'deploy/.env';path.write_text('A=one\nA=two\n')
@@ -73,24 +90,12 @@ class ProvisionTests(unittest.TestCase):
         subprocess.run(['git','-C',str(self.root),'add','-f','deploy/.env'],check=True)
         with self.assertRaises(BootstrapError):provision(self.root)
 
-    def test_shared_key_conflict(self):
-        with self.assertRaises(BootstrapError):shared_key({'FLEET_ENROLLMENT_EVENT_KEY':'a'*64},{'FLEET_ENROLLMENT_EVENT_KEY':'b'*64})
+    def test_validate_key_rejects_malformed_values(self):
+        with self.assertRaises(BootstrapError):validate_key('a'*63,'key','hex')
         with self.assertRaises(BootstrapError):validate_key('x','key','base64')
 
     def test_missing_encryption_key_existing_database(self):
         _,_,fleet=provision(self.root);fleet.pop('FLEET_ENROLLMENT_ENCRYPTION_KEY')
-        write_private(self.root,self.root/'deploy/env/fleet.env',render(fleet))
-        with self.assertRaises(BootstrapError):provision(self.root,True)
-
-    def test_missing_operation_and_event_keys_existing_database(self):
-        _,core,fleet=provision(self.root)
-        core.pop('FLEET_OPERATION_SUBMISSION_KEY')
-        write_private(self.root,self.root/'deploy/env/core.env',render(core))
-        with self.assertRaises(BootstrapError):provision(self.root,True)
-        core['FLEET_OPERATION_SUBMISSION_KEY']='a'*64
-        core.pop('FLEET_ENROLLMENT_EVENT_KEY')
-        fleet.pop('FLEET_ENROLLMENT_EVENT_KEY')
-        write_private(self.root,self.root/'deploy/env/core.env',render(core))
         write_private(self.root,self.root/'deploy/env/fleet.env',render(fleet))
         with self.assertRaises(BootstrapError):provision(self.root,True)
 
@@ -101,6 +106,7 @@ class ProvisionTests(unittest.TestCase):
         (repo/'.env.local').write_text('LOG_LEVEL=debug\n')
         configure_repo(self.root,repo);first=read_env(repo/'.env.local');configure_repo(self.root,repo)
         self.assertEqual(first,read_env(repo/'.env.local'));self.assertEqual(first['LOG_LEVEL'],'debug')
+        self.assertEqual(first['NATS_URL'],'nats://127.0.0.1:4222')
         first['IAM_BROWSER_CSRF_SECRET']='conflict';(repo/'.env.local').write_bytes(render(first))
         with self.assertRaises(BootstrapError):configure_repo(self.root,repo)
 

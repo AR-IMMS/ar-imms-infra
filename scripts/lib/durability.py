@@ -186,7 +186,8 @@ def _start(root, settings):
     register(admin, 'http://fleet-manager:9081', {'FleetIdentityLifecycle': False,
              'AgentReconciler': True, 'BulkDeploymentWorkflow': True})
     register(admin, 'http://core-backend:9080', {'FleetEnrollmentEvents': False, 'AgentUnlinkWorkflow': False,
-             'FleetEnrollmentEventIngress': True, 'FleetOperationSubmission': True})
+             'FleetEnrollmentEventIngress': True, 'FleetOperationSubmission': True,
+             'IncidentInvestigationIngress': True, 'IncidentInvestigationWorkflow': False})
     register(admin, 'http://fleet-durability-caller:19080', {'FleetLifecycleTest': True})
     tls = ssl.create_default_context(cafile=str(root / 'generated/pki-three/ca/fleet/root.crt'))
     wait('durability Core readiness', lambda: request('http://127.0.0.1:38080/health/ready'))

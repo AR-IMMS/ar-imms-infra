@@ -102,6 +102,11 @@ services:
     ports:
     - 127.0.0.1:${MONGODB_HOST_PORT:-27017}:27017
 
+  nats:
+    ports:
+    - 127.0.0.1:${NATS_HOST_PORT:-4222}:4222
+    - 127.0.0.1:${NATS_MONITOR_HOST_PORT:-8222}:8222
+
   otel-gateway:
     ports:
     - 127.0.0.1:${GATEWAY_HEALTH_PORT:-14133}:13133
@@ -120,3 +125,11 @@ services:
     ports:
     - 127.0.0.1:${RESTATE_INGRESS_HOST_PORT:-8080}:8080
     - 127.0.0.1:${RESTATE_ADMIN_HOST_PORT:-9070}:9070
+
+  sre-agent:
+    image: ar-imms-local/sre-agent:phase3
+    build:
+      context: ${SRE_AGENT_BUILD_CONTEXT:-../../ar-imms-data-platform}
+      dockerfile: deploy/docker/Dockerfile.agent
+    ports:
+    - 127.0.0.1:${SRE_AGENT_HOST_PORT:-18090}:8090
