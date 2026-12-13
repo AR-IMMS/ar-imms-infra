@@ -25,6 +25,19 @@ services:
       timeout: 3s
       retries: 20
       start_period: 10s
+  nats:
+    image: ${NATS_IMAGE:-nats:2.11-alpine}
+    restart: unless-stopped
+    command: ["-js", "-sd", "/data/jetstream", "-m", "8222"]
+    volumes:
+      - nats-data:/data/jetstream
+    networks: [application]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
   fleet-manager:
     restart: unless-stopped
     init: true
@@ -46,15 +59,11 @@ services:
       OPAMP_LISTEN_ADDRESS: 0.0.0.0:18082
       OPAMP_TLS_CERT_FILE: /run/fleet/tls/server.crt
       OPAMP_TLS_KEY_FILE: /run/fleet/tls/server.key
-      RESTATE_HOST_ENABLED: "true"
-      RESTATE_HOST_ADDRESS: 0.0.0.0
-      RESTATE_HOST_PORT: "9081"
-      RESTATE_INGRESS_URL: http://restate:8080
-      RESTATE_ALLOW_UNSIGNED_REQUESTS: "false"
-      RESTATE_SHUTDOWN_TIMEOUT: 5s
+      FLEET_NATS_URL: nats://nats:4222
       FLEET_OTELCOL_VALIDATOR_BIN: ${FLEET_OTELCOL_VALIDATOR_BIN:-/usr/local/bin/ar-imms-otelcol}
     depends_on:
       mongodb: {condition: service_healthy}
+      nats: {condition: service_healthy}
     networks: [application, platform-telemetry]
   core-backend:
     restart: unless-stopped
@@ -72,6 +81,7 @@ services:
       FLEET_MANAGER_GRPC_TARGET: fleet-manager:18083
       FLEET_CLIENT_CERTIFICATE_FILE: /run/fleet/tls/core-client.crt
       FLEET_CLIENT_KEY_FILE: /run/fleet/tls/core-client.key
+      NATS_URL: nats://nats:4222
       RESTATE_INGRESS_URL: http://restate:8080
       RESTATE_HOST_ENABLED: "false"
       MONITORING_GRAFANA_WEBHOOK_TOKEN: ${MONITORING_GRAFANA_WEBHOOK_TOKEN:-}
@@ -82,6 +92,7 @@ services:
       INCIDENT_INVESTIGATION_SUBMISSION_KEY: ${INCIDENT_INVESTIGATION_SUBMISSION_KEY:-}
     depends_on:
       mongodb: {condition: service_healthy}
+      nats: {condition: service_healthy}
       fleet-manager: {condition: service_started}
     networks: [application, platform-telemetry, monitoring-webhook, sre-agent]
   restate:
@@ -234,6 +245,7 @@ networks:
     internal: true
 volumes:
   mongodb-data: {}
+  nats-data: {}
   restate-data: {}
   tempo-data: {}
   loki-data: {}
