@@ -117,18 +117,6 @@ def validate_key(value, key, kind):
         raise BootstrapError(f"Invalid {key}; expected 32-byte {kind} key") from None
 
 
-def shared_key(core, fleet, existing_state=False):
-    key = 'FLEET_ENROLLMENT_EVENT_KEY'
-    a, b = core.get(key), fleet.get(key)
-    if a and b and a != b:
-        raise BootstrapError(f"Conflicting {key} in Core and Fleet")
-    if existing_state and not (a or b):
-        raise BootstrapError(f"Existing state but missing {key}; restore the original value")
-    value = a or b or secrets.token_hex(32)
-    validate_key(value, key, 'hex')
-    core[key] = fleet[key] = value
-
-
 def generate_pem(algorithm):
     args = ['openssl', 'genpkey', '-algorithm', algorithm]
     if algorithm == 'RSA':
@@ -214,11 +202,6 @@ def provision(root, existing_state=False):
     settings['MONITORING_GRAFANA_WEBHOOK_TOKEN'] = core['MONITORING_GRAFANA_WEBHOOK_TOKEN'] = webhook_token
     for values,key in [(fleet,'FLEET_ENROLLMENT_ENCRYPTION_KEY'),(core,'AGENT_ENROLLMENT_RECOVERY_KEY')]:
         validate_key(require_value(values,key,lambda:base64.b64encode(secrets.token_bytes(32)).decode(),existing_state),key,'base64')
-    shared_key(core,fleet,existing_state)
-    operation = require_value(core,'FLEET_OPERATION_SUBMISSION_KEY',lambda:secrets.token_hex(32),existing_state)
-    validate_key(operation,'FLEET_OPERATION_SUBMISSION_KEY','hex')
-    if operation == core['FLEET_ENROLLMENT_EVENT_KEY']:
-        raise BootstrapError('Event and operation keys must be distinct')
     iam_keys(root,core,existing_state)
     settings['IAM_BROWSER_ALLOWED_ORIGINS'] = settings.get('IAM_BROWSER_ALLOWED_ORIGINS') or core.get('IAM_BROWSER_ALLOWED_ORIGINS') or 'http://localhost:3000,http://127.0.0.1:3000,http://localhost:18080,http://127.0.0.1:18080'
     core['IAM_BROWSER_ALLOWED_ORIGINS'] = settings['IAM_BROWSER_ALLOWED_ORIGINS']
@@ -236,6 +219,19 @@ def provision(root, existing_state=False):
     for key in ['FLEET_CA_CERTIFICATE_FILE','FLEET_CLIENT_CERTIFICATE_FILE','FLEET_CLIENT_KEY_FILE']:
         if not core.get(key):
             core.pop(key,None)
+    # Clean cutover: remove legacy Fleet Restate & event signing settings replaced by NATS JetStream.
+    for key in ('FLEET_ENROLLMENT_EVENT_KEY', 'FLEET_OPERATION_SUBMISSION_KEY', 'FLEET_UNLINK_API_ENABLED'):
+        core.pop(key, None)
+    for key in (
+        'FLEET_ENROLLMENT_EVENT_KEY',
+        'RESTATE_ENROLLMENT_INGRESS_URL',
+        'RESTATE_HOST_ENABLED',
+        'RESTATE_HOST_ADDRESS',
+        'RESTATE_HOST_PORT',
+        'RESTATE_ALLOW_UNSIGNED_REQUESTS',
+        'RESTATE_IDENTITY_KEYS',
+    ):
+        fleet.pop(key, None)
     for path,values in zip(paths,[settings,core,fleet]):
         write_private(root,path,render(values))
 

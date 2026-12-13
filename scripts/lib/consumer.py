@@ -16,11 +16,13 @@ def configure_repo(root, repo):
         projected['MONGODB_URI']='mongodb://127.0.0.1:'+settings['MONGODB_HOST_PORT']+'/?directConnection=true'
         projected['MONGODB_DB_NAME']=settings['MONGODB_DB_NAME']
         projected['IAM_BROWSER_ALLOWED_ORIGINS']=settings['IAM_BROWSER_ALLOWED_ORIGINS']
+        projected['NATS_URL']='nats://127.0.0.1:'+settings.get('NATS_HOST_PORT','4222')
     elif (repo/'internal/platform/config/config_enrollment.go').is_file():
         service=read_env(root/'deploy/env/fleet.env')
         projected={'FLEET_ENROLLMENT_ENCRYPTION_KEY':service['FLEET_ENROLLMENT_ENCRYPTION_KEY'],
                    'FLEET_MONGODB_URI':'mongodb://127.0.0.1:'+settings['MONGODB_HOST_PORT']+'/?directConnection=true',
-                   'FLEET_MONGODB_DATABASE':settings['FLEET_MONGODB_DATABASE']}
+                   'FLEET_MONGODB_DATABASE':settings['FLEET_MONGODB_DATABASE'],
+                   'FLEET_NATS_URL':'nats://127.0.0.1:'+settings.get('NATS_HOST_PORT','4222')}
     else:
         print('No dotenv projection for this consumer; Agent uses its native CLI configuration.')
         return

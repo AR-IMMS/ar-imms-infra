@@ -62,7 +62,7 @@ def wait(label, fn, seconds=120):
     raise BootstrapError(f'Timed out: {label}')
 
 
-def restate_identity(root, core, fleet):
+def restate_identity(root, core, _fleet=None):
     def discover():
         logs = compose(root,'logs','--no-color','restate',capture=True).decode(errors='replace')
         keys = set(re.findall(r'publickeyv1_[A-Za-z0-9]+',logs))
@@ -70,13 +70,11 @@ def restate_identity(root, core, fleet):
             raise BootstrapError('Ambiguous Restate signing identity; inspect current cluster')
         return next(iter(keys),None)
     key = wait('Restate signing identity in server startup logs',discover)
-    for name, values in [('core',core),('fleet',fleet)]:
-        old=values.get('RESTATE_IDENTITY_KEYS')
-        if old and old != key:
-            raise BootstrapError(f'{name} Restate identity differs from normal cluster; reconcile manually')
-    for name,values in [('core',core),('fleet',fleet)]:
-        values['RESTATE_IDENTITY_KEYS']=key
-        write_private(root,root/f'deploy/env/{name}.env',render(values))
+    old=core.get('RESTATE_IDENTITY_KEYS')
+    if old and old != key:
+        raise BootstrapError('core Restate identity differs from normal cluster; reconcile manually')
+    core['RESTATE_IDENTITY_KEYS']=key
+    write_private(root,root/'deploy/env/core.env',render(core))
 
 
 def register(admin, uri, expected):
@@ -116,22 +114,18 @@ def build_ingress(root, settings, image):
 
 def start(root, settings, core, fleet):
     compose(root,'config','--quiet')
-    compose(root,'up','-d','--wait','--wait-timeout','180','mongodb','restate','otel-gateway','prometheus','tempo','grafana')
+    compose(root,'up','-d','--wait','--wait-timeout','180','mongodb','nats','restate','otel-gateway','prometheus','tempo','grafana')
     restate_identity(root,core,fleet)
     compose(root,'build','core-backend','fleet-manager','sre-agent')
     build_ingress(root, settings, 'ar-imms-local/otlp-ingress:slice02')
     compose(root,'up','-d','fleet-manager')
     for command in ('dist/app/commands/migrate-mongodb.js', 'dist/modules/iam/scripts/seed-initial-admin.js'):
-        compose(root,'run','--rm','--no-deps','-e','RESTATE_HOST_ENABLED=false','-e','FLEET_UNLINK_API_ENABLED=false',
+        compose(root,'run','--rm','--no-deps','-e','RESTATE_HOST_ENABLED=false',
                 '-e','INCIDENT_AUTO_INVESTIGATION_ENABLED=false',
-                'core-backend','-e',f"delete process.env.FLEET_ENROLLMENT_EVENT_KEY;require('./{command}')")
+                'core-backend','-e',f"require('./{command}')")
     compose(root,'up','-d','--wait','--wait-timeout','180','core-backend','otlp-ingress','sre-agent')
     admin='http://127.0.0.1:'+settings['RESTATE_ADMIN_HOST_PORT']
-    register(admin,'http://fleet-manager:9081',{'FleetIdentityLifecycle':False,
-                'AgentReconciler':True,'BulkDeploymentWorkflow':True})
-    register(admin,'http://core-backend:9080',{'FleetEnrollmentEvents':False,'AgentUnlinkWorkflow':False,
-                'FleetEnrollmentEventIngress':True,'FleetOperationSubmission':True,
-                'IncidentInvestigationIngress':True,'IncidentInvestigationWorkflow':False})
+    register(admin,'http://core-backend:9080',{'IncidentInvestigationIngress':True,'IncidentInvestigationWorkflow':False})
     smoke(root,settings)
 
 
@@ -141,6 +135,7 @@ def smoke(root, settings):
     tls=ssl.create_default_context(cafile=str(ca))
     wait('Core readiness',lambda:request(base+'/health/ready'))
     wait('Fleet TLS readiness',lambda:request('https://127.0.0.1:'+settings['FLEET_HTTP_HOST_PORT']+'/health/ready',context=tls))
+    wait('NATS health',lambda:request('http://127.0.0.1:'+settings.get('NATS_MONITOR_HOST_PORT','8222')+'/healthz'))
     wait('Gateway health',lambda:request('http://127.0.0.1:'+settings['GATEWAY_HEALTH_PORT']+'/'))
     wait('Grafana health',lambda:request('http://127.0.0.1:'+settings['GRAFANA_PORT']+'/api/health'))
     compose(root,'exec','-T','mongodb','mongosh','--quiet','--eval','quit(db.hello().isWritablePrimary ? 0 : 1)')
@@ -152,10 +147,11 @@ def smoke(root, settings):
     except ValueError:
         records=[json.loads(line) for line in rows.splitlines() if line.strip()]
     running={r['Service'] for r in records if r.get('State')=='running'}
-    if running != {'mongodb','restate','otel-gateway','prometheus','tempo','grafana','fleet-manager','core-backend','otlp-ingress'}:
+    expected={'mongodb','nats','restate','otel-gateway','prometheus','tempo','grafana','fleet-manager','core-backend','otlp-ingress'}
+    if not expected.issubset(running):
         raise BootstrapError('Normal stack service inventory differs from expected running services')
     admin='http://127.0.0.1:'+settings['RESTATE_ADMIN_HOST_PORT']
-    for name,visibility in {'FleetIdentityLifecycle':False,'FleetEnrollmentEvents':False,'AgentUnlinkWorkflow':False,'FleetEnrollmentEventIngress':True,'FleetOperationSubmission':True,'AgentReconciler':True,'BulkDeploymentWorkflow':True}.items():
+    for name,visibility in {'IncidentInvestigationIngress':True,'IncidentInvestigationWorkflow':False}.items():
         service=request(admin+'/services/'+name)
         if service.get('public') is not visibility:
             raise BootstrapError(f'Incorrect visibility for {name}')

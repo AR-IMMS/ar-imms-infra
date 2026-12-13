@@ -51,13 +51,11 @@ if [[ ! -d $bundle ]]; then
   for key in IAM_BROWSER_CSRF_SECRET AGENT_ENROLLMENT_RECOVERY_KEY FLEET_ENROLLMENT_ENCRYPTION_KEY; do
     openssl rand -base64 32 > "$stage/$key"
   done
-  for key in FLEET_ENROLLMENT_EVENT_KEY FLEET_OPERATION_SUBMISSION_KEY IAM_BOOTSTRAP_PASSWORD; do
-    openssl rand -hex 32 > "$stage/$key"
-  done
+  openssl rand -hex 32 > "$stage/IAM_BOOTSTRAP_PASSWORD"
   mv -T "$stage" "$bundle"
   trap - EXIT
 fi
-for file in iam-private.pem iam-public.pem restate.pem IAM_BROWSER_CSRF_SECRET AGENT_ENROLLMENT_RECOVERY_KEY FLEET_ENROLLMENT_ENCRYPTION_KEY FLEET_ENROLLMENT_EVENT_KEY FLEET_OPERATION_SUBMISSION_KEY IAM_BOOTSTRAP_PASSWORD; do
+for file in iam-private.pem iam-public.pem restate.pem IAM_BROWSER_CSRF_SECRET AGENT_ENROLLMENT_RECOVERY_KEY FLEET_ENROLLMENT_ENCRYPTION_KEY IAM_BOOTSTRAP_PASSWORD; do
   [[ -s $bundle/$file ]] || fail "Restore missing bundle file: $file"
 done
 openssl pkey -in "$bundle/iam-private.pem" -check -noout >/dev/null
@@ -97,7 +95,7 @@ output=$secrets/generated.env
 tmp=$(mktemp "$secrets/.env.XXXXXXXX")
 trap 'rm -f -- "$tmp"' EXIT
 {
-  for key in IAM_BROWSER_CSRF_SECRET AGENT_ENROLLMENT_RECOVERY_KEY FLEET_ENROLLMENT_ENCRYPTION_KEY FLEET_ENROLLMENT_EVENT_KEY FLEET_OPERATION_SUBMISSION_KEY IAM_BOOTSTRAP_PASSWORD; do
+  for key in IAM_BROWSER_CSRF_SECRET AGENT_ENROLLMENT_RECOVERY_KEY FLEET_ENROLLMENT_ENCRYPTION_KEY IAM_BOOTSTRAP_PASSWORD; do
     printf '%s=%s\n' "$key" "$(cat "$bundle/$key")"
   done
   printf 'IAM_JWT_PRIVATE_KEY="%s"\n' "$(cat "$bundle/iam-private.pem")"

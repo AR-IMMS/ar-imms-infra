@@ -27,21 +27,14 @@ COMPOSE_FILES = (
     'compose.ticket.yaml',
 )
 
-BASE_CORE_RESTATE = {
-    'FleetEnrollmentEvents': False,
-    'AgentUnlinkWorkflow': False,
-    'FleetEnrollmentEventIngress': True,
-    'FleetOperationSubmission': True,
-}
-
-CASCADE_CORE_RESTATE = {
-    **BASE_CORE_RESTATE,
-    'AssetLifecycleCascadeWorkflow': False,
-    'AssetLifecycleCascadeSubmission': True,
+CORE_RESTATE = {
+    'IncidentInvestigationIngress': True,
+    'IncidentInvestigationWorkflow': False,
 }
 
 EXPECTED_RUNNING_SERVICES = {
     'mongodb',
+    'nats',
     'restate',
     'otel-gateway',
     'prometheus',
@@ -214,7 +207,7 @@ def _provision_ticket_env(root, existing=False):
     return values
 
 
-def _restate_identity(root, core, fleet):
+def _restate_identity(root, core, _fleet=None):
     def discover():
         logs = compose(root, 'logs', '--no-color', 'restate', capture=True).decode(errors='replace')
         keys = set(re.findall(r'publickeyv1_[A-Za-z0-9]+', logs))
@@ -223,13 +216,11 @@ def _restate_identity(root, core, fleet):
         return next(iter(keys), None)
 
     key = wait('Restate signing identity in server startup logs', discover)
-    for name, values in (('core', core), ('fleet', fleet)):
-        old = values.get('RESTATE_IDENTITY_KEYS')
-        if old and old != key:
-            raise BootstrapError(f'{name} Restate identity differs from normal cluster; reconcile manually')
-    for name, values in (('core', core), ('fleet', fleet)):
-        values['RESTATE_IDENTITY_KEYS'] = key
-        write_private(root, root / f'deploy/env/{name}.env', render(values))
+    old = core.get('RESTATE_IDENTITY_KEYS')
+    if old and old != key:
+        raise BootstrapError('core Restate identity differs from normal cluster; reconcile manually')
+    core['RESTATE_IDENTITY_KEYS'] = key
+    write_private(root, root / 'deploy/env/core.env', render(core))
 
 
 def _seed_zammad(root, ticket_env):
@@ -284,14 +275,8 @@ def _seed_zammad(root, ticket_env):
 
 def _register_core_restate(admin):
     uri = 'http://core-backend:9080'
-    discovered = wait(
-        f'discovery {uri}',
-        lambda: request(admin + '/deployments', {'uri': uri, 'dry_run': True, 'force': True}),
-    )
-    names = {s['name'] for s in discovered.get('services', [])}
-    expected = CASCADE_CORE_RESTATE if 'AssetLifecycleCascadeWorkflow' in names else BASE_CORE_RESTATE
-    register(admin, uri, expected)
-    return expected
+    register(admin, uri, CORE_RESTATE)
+    return CORE_RESTATE
 
 
 def _smoke(root, settings, expected_core_restate):
@@ -303,6 +288,7 @@ def _smoke(root, settings, expected_core_restate):
         'Fleet TLS readiness',
         lambda: request('https://127.0.0.1:' + settings['FLEET_HTTP_HOST_PORT'] + '/health/ready', context=tls),
     )
+    wait('NATS health', lambda: request('http://127.0.0.1:' + settings.get('NATS_MONITOR_HOST_PORT', '8222') + '/healthz'))
     wait('Gateway health', lambda: request('http://127.0.0.1:' + settings['GATEWAY_HEALTH_PORT'] + '/'))
     wait('Grafana health', lambda: request('http://127.0.0.1:' + settings['GRAFANA_PORT'] + '/api/health'))
     compose(root, 'exec', '-T', 'mongodb', 'mongosh', '--quiet', '--eval', 'quit(db.hello().isWritablePrimary ? 0 : 1)')
@@ -337,12 +323,7 @@ def _smoke(root, settings, expected_core_restate):
         missing = sorted(EXPECTED_RUNNING_SERVICES - running)
         raise BootstrapError(f'Ticket stack missing running services: {", ".join(missing)}')
     admin = 'http://127.0.0.1:' + settings['RESTATE_ADMIN_HOST_PORT']
-    expected_restate = {
-        'FleetIdentityLifecycle': False,
-        'AgentReconciler': True,
-        'BulkDeploymentWorkflow': True,
-        **expected_core_restate,
-    }
+    expected_restate = dict(expected_core_restate)
     for name, visibility in expected_restate.items():
         service = request(admin + '/services/' + name)
         if service.get('public') is not visibility:
@@ -386,8 +367,8 @@ def _run_ticket_stack(root, bootstrap_mod, pki_password_file=None):
 
         compose(root, 'config', '--quiet')
         _seed_zammad(root, ticket_env)
-        compose(root, 'up', '-d', '--wait', '--wait-timeout', '180', 'mongodb', 'restate', 'otel-gateway', 'prometheus', 'tempo', 'grafana')
-        _restate_identity(root, core, fleet)
+        compose(root, 'up', '-d', '--wait', '--wait-timeout', '180', 'mongodb', 'nats', 'restate', 'otel-gateway', 'prometheus', 'tempo', 'grafana')
+        _restate_identity(root, core)
         compose(root, 'build', 'core-backend', 'fleet-manager')
         build_ingress(root, settings, 'ar-imms-local/otlp-ingress:slice02')
         compose(root, 'up', '-d', 'fleet-manager')
@@ -400,20 +381,13 @@ def _run_ticket_stack(root, bootstrap_mod, pki_password_file=None):
                 '-e',
                 'RESTATE_HOST_ENABLED=false',
                 '-e',
-                'FLEET_UNLINK_API_ENABLED=false',
-                '-e',
                 'TICKET_API_ENABLED=false',
                 'core-backend',
                 '-e',
-                f"delete process.env.FLEET_ENROLLMENT_EVENT_KEY;require('./{command}')",
+                f"require('./{command}')",
             )
         compose(root, 'up', '-d', '--wait', '--wait-timeout', '180', 'core-backend', 'otlp-ingress')
         admin = 'http://127.0.0.1:' + settings['RESTATE_ADMIN_HOST_PORT']
-        register(
-            admin,
-            'http://fleet-manager:9081',
-            {'FleetIdentityLifecycle': False, 'AgentReconciler': True, 'BulkDeploymentWorkflow': True},
-        )
         expected_core_restate = _register_core_restate(admin)
         _smoke(root, settings, expected_core_restate)
         print('READY: Core + Ticket http://localhost:' + settings['CORE_API_HOST_PORT'] + '/api/docs')
