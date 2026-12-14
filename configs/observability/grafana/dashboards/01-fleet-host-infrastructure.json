@@ -68,6 +68,60 @@
         "sort": 1
       },
       {
+        "name": "node_id",
+        "label": "Node ID",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\"}, node_id)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1
+      },
+      {
+        "name": "agent_id",
+        "label": "Agent ID",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": {
+          "query": "label_values(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\"}, agent_id)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "sort": 1
+      },
+      {
         "name": "interval",
         "label": "Rate Interval",
         "type": "interval",
@@ -140,7 +194,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(count by (host_name) (system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\"}))",
+          "expr": "count(count by (host_name) (system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}))",
           "instant": true
         }
       ],
@@ -193,7 +247,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count by (os_type) (count by (os_type, host_name) (system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\"}))",
+          "expr": "count by (os_type) (count by (os_type, host_name) (system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}))",
           "legendFormat": "{{os_type}}",
           "instant": true
         }
@@ -230,7 +284,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (host_name) (system_uptime_seconds{host_name=~\"$host\"}) or max by (host_name) (node_time_seconds{host_name=~\"$host\"} - node_boot_time_seconds{host_name=~\"$host\"}) or max by (host_name) (time() - windows_system_boot_time_timestamp{host_name=~\"$host\"})",
+          "expr": "max by (host_name) (system_uptime_seconds{host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}) or max by (host_name) (node_time_seconds{host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"} - node_boot_time_seconds{host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}) or max by (host_name) (time() - windows_system_boot_time_timestamp{host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"})",
           "legendFormat": "{{host_name}}",
           "instant": true
         }
@@ -280,7 +334,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "100 * (1 - avg(sum by (host_name) (rate(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\", state=\"idle\"}[$__rate_interval])) / sum by (host_name) (rate(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\"}[$__rate_interval]))))"
+          "expr": "100 * (1 - avg(sum by (host_name) (rate(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\", state=\"idle\"}[$__rate_interval])) / sum by (host_name) (rate(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}[$__rate_interval]))))"
         }
       ],
       "fieldConfig": {
@@ -326,7 +380,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "100 * avg(sum by (host_name) (system_memory_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", state=\"used\"}) / sum by (host_name) (system_memory_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\"}))"
+          "expr": "100 * avg(sum by (host_name) (system_memory_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\", state=\"used\"}) / sum by (host_name) (system_memory_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}))"
         }
       ],
       "fieldConfig": {
@@ -372,7 +426,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "100 * max(sum by (host_name, mountpoint) (system_filesystem_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", state=\"used\"}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\"}))"
+          "expr": "100 * max(sum by (host_name, mountpoint) (system_filesystem_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\", state=\"used\"}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}))"
         }
       ],
       "fieldConfig": {
@@ -441,7 +495,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "100 * sum by (host_name, state) (rate(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\", state!=\"idle\"}[$__rate_interval])) / ignoring(state) group_left sum by (host_name) (rate(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\"}[$__rate_interval]))",
+          "expr": "100 * sum by (host_name, state) (rate(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\", state!=\"idle\"}[$__rate_interval])) / ignoring(state) group_left sum by (host_name) (rate(system_cpu_time_seconds_total{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}[$__rate_interval]))",
           "legendFormat": "{{host_name}} [{{state}}]"
         }
       ],
@@ -510,22 +564,22 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "system_cpu_load_average_1m{os_type=~\"$os_type\", host_name=~\"$host\"}",
+          "expr": "system_cpu_load_average_1m{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}",
           "legendFormat": "{{host_name}} load 1m"
         },
         {
           "refId": "B",
-          "expr": "system_cpu_load_average_5m{os_type=~\"$os_type\", host_name=~\"$host\"}",
+          "expr": "system_cpu_load_average_5m{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}",
           "legendFormat": "{{host_name}} load 5m"
         },
         {
           "refId": "C",
-          "expr": "system_cpu_load_average_15m{os_type=~\"$os_type\", host_name=~\"$host\"}",
+          "expr": "system_cpu_load_average_15m{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}",
           "legendFormat": "{{host_name}} load 15m"
         },
         {
           "refId": "D",
-          "expr": "windows_system_processor_queue_length{host_name=~\"$host\"}",
+          "expr": "windows_system_processor_queue_length{host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}",
           "legendFormat": "{{host_name}} win queue len"
         }
       ],
@@ -573,12 +627,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (host_name) (rate(windows_system_context_switches_total{host_name=~\"$host\"}[$__rate_interval])) or sum by (host_name) (rate(node_context_switches_total{host_name=~\"$host\"}[$__rate_interval]))",
+          "expr": "sum by (host_name) (rate(windows_system_context_switches_total{host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}[$__rate_interval])) or sum by (host_name) (rate(node_context_switches_total{host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}[$__rate_interval]))",
           "legendFormat": "{{host_name}} ctx_switches/s"
         },
         {
           "refId": "B",
-          "expr": "sum by (host_name) (rate(windows_cpu_interrupts_total{host_name=~\"$host\"}[$__rate_interval])) or sum by (host_name) (rate(node_intr_total{host_name=~\"$host\"}[$__rate_interval]))",
+          "expr": "sum by (host_name) (rate(windows_cpu_interrupts_total{host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}[$__rate_interval])) or sum by (host_name) (rate(node_intr_total{host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}[$__rate_interval]))",
           "legendFormat": "{{host_name}} interrupts/s"
         }
       ],
@@ -638,12 +692,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "100 * sum by (host_name) (system_memory_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", state=\"used\"}) / sum by (host_name) (system_memory_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\"})",
+          "expr": "100 * sum by (host_name) (system_memory_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\", state=\"used\"}) / sum by (host_name) (system_memory_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"})",
           "legendFormat": "{{host_name}} RAM used"
         },
         {
           "refId": "B",
-          "expr": "100 * sum by (host_name) (system_paging_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", state=\"used\"}) / sum by (host_name) (system_paging_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\"})",
+          "expr": "100 * sum by (host_name) (system_paging_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\", state=\"used\"}) / sum by (host_name) (system_paging_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"})",
           "legendFormat": "{{host_name}} Swap/Page used"
         }
       ],
@@ -703,7 +757,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "100 * sum by (host_name, mountpoint) (system_filesystem_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", state=\"used\"}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\"})",
+          "expr": "100 * sum by (host_name, mountpoint) (system_filesystem_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\", state=\"used\"}) / sum by (host_name, mountpoint) (system_filesystem_usage_bytes{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"})",
           "legendFormat": "{{host_name}} {{mountpoint}}",
           "instant": true
         }
@@ -760,12 +814,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (host_name, direction) (rate(system_disk_io_bytes_total{os_type=~\"$os_type\", host_name=~\"$host\"}[$__rate_interval]))",
+          "expr": "sum by (host_name, direction) (rate(system_disk_io_bytes_total{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}[$__rate_interval]))",
           "legendFormat": "{{host_name}} {{direction}} B/s"
         },
         {
           "refId": "B",
-          "expr": "sum by (host_name, direction) (rate(system_disk_operations_total{os_type=~\"$os_type\", host_name=~\"$host\"}[$__rate_interval]))",
+          "expr": "sum by (host_name, direction) (rate(system_disk_operations_total{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}[$__rate_interval]))",
           "legendFormat": "{{host_name}} {{direction}} IOPS"
         }
       ],
@@ -825,7 +879,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (host_name, device) (system_disk_pending_operations{os_type=~\"$os_type\", host_name=~\"$host\"})",
+          "expr": "sum by (host_name, device) (system_disk_pending_operations{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"})",
           "legendFormat": "{{host_name}} {{device}}"
         }
       ],
@@ -896,7 +950,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (host_name, direction) (rate(system_network_io_bytes_total{os_type=~\"$os_type\", host_name=~\"$host\", device!~\"lo|Loopback.*\"}[$__rate_interval]))",
+          "expr": "sum by (host_name, direction) (rate(system_network_io_bytes_total{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\", device!~\"lo|Loopback.*\"}[$__rate_interval]))",
           "legendFormat": "{{host_name}} {{direction}}"
         }
       ],
@@ -944,7 +998,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (host_name, direction) (rate(system_network_packets_total{os_type=~\"$os_type\", host_name=~\"$host\", device!~\"lo|Loopback.*\"}[$__rate_interval]))",
+          "expr": "sum by (host_name, direction) (rate(system_network_packets_total{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\", device!~\"lo|Loopback.*\"}[$__rate_interval]))",
           "legendFormat": "{{host_name}} {{direction}} pkt/s"
         }
       ],
@@ -986,12 +1040,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (host_name, direction) (rate(system_network_dropped_total{os_type=~\"$os_type\", host_name=~\"$host\"}[$__rate_interval]))",
+          "expr": "sum by (host_name, direction) (rate(system_network_dropped_total{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}[$__rate_interval]))",
           "legendFormat": "{{host_name}} dropped {{direction}}"
         },
         {
           "refId": "B",
-          "expr": "sum by (host_name, direction) (rate(system_network_errors_total{os_type=~\"$os_type\", host_name=~\"$host\"}[$__rate_interval]))",
+          "expr": "sum by (host_name, direction) (rate(system_network_errors_total{os_type=~\"$os_type\", host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\"}[$__rate_interval]))",
           "legendFormat": "{{host_name}} errors {{direction}}"
         }
       ],
@@ -1058,7 +1112,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{host_name=~\"$host\", __name__=~\"(lhm_.*temperature.*|node_hwmon_temp_celsius|node_thermal_zone_temp)\"}",
+          "expr": "{host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\", __name__=~\"(lhm_.*temperature.*|node_hwmon_temp_celsius|node_thermal_zone_temp)\"}",
           "legendFormat": "{{host_name}} {{sensorName}}{{name}}{{sensor}}{{chip}}{{zone}}"
         }
       ],
@@ -1122,7 +1176,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{host_name=~\"$host\", __name__=~\"(lhm_.*fan.*|node_hwmon_fan_rpm)\"}",
+          "expr": "{host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\", __name__=~\"(lhm_.*fan.*|node_hwmon_fan_rpm)\"}",
           "legendFormat": "{{host_name}} {{sensorName}}{{name}}{{sensor}}{{chip}}"
         }
       ],
@@ -1169,12 +1223,12 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{host_name=~\"$host\", __name__=~\"(lhm_.*power.*|node_hwmon_power_watt)\"}",
+          "expr": "{host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\", __name__=~\"(lhm_.*power.*|node_hwmon_power_watt)\"}",
           "legendFormat": "{{host_name}} [W] {{sensorName}}{{name}}{{sensor}}"
         },
         {
           "refId": "B",
-          "expr": "{host_name=~\"$host\", __name__=~\"(lhm_.*voltage.*|node_hwmon_in_volts)\"}",
+          "expr": "{host_name=~\"$host\", node_id=~\"$node_id\", agent_id=~\"$agent_id\", __name__=~\"(lhm_.*voltage.*|node_hwmon_in_volts)\"}",
           "legendFormat": "{{host_name}} [V] {{sensorName}}{{name}}{{sensor}}"
         }
       ],
