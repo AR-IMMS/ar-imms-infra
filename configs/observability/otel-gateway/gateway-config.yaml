@@ -54,6 +54,13 @@ exporters:
     tls:
       insecure: true
 
+  otlphttp/nats:
+    endpoint: http://dp-otlp-nats:4318
+    encoding: json
+    compression: none
+    tls:
+      insecure: true
+
 service:
   telemetry:
     metrics:
@@ -72,7 +79,7 @@ service:
         - memory_limiter
         - resource/managed
         - batch
-      exporters: [prometheus]
+      exporters: [prometheus, otlphttp/nats]
 
     metrics/platform:
       receivers: [otlp/platform]
@@ -88,7 +95,7 @@ service:
         - memory_limiter
         - resource/managed
         - batch
-      exporters: [otlp_http/tempo]
+      exporters: [otlp_http/tempo, otlphttp/nats]
 
     traces/platform:
       receivers: [otlp/platform]
@@ -104,7 +111,7 @@ service:
         - memory_limiter
         - resource/managed
         - batch
-      exporters: [otlphttp/loki]
+      exporters: [otlphttp/loki, otlphttp/nats]
 
     logs/platform:
       receivers: [otlp/platform]
