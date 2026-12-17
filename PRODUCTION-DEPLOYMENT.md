@@ -73,7 +73,6 @@ After both SDK hosts start, register through the **private** Restate Admin API (
 
 | Deployment URI | Expected services (public flag) |
 |---|---|
-| `http://fleet-manager:9081` | `FleetIdentityLifecycle` (false) |
 | `http://core-backend:9080` | `FleetEnrollmentEvents` (false), `AgentUnlinkWorkflow` (false), `FleetEnrollmentEventIngress` (true), `FleetOperationSubmission` (true) |
 
 For each URI, POST `/deployments` with `{"uri":"<URI>","dry_run":true,"force":true}` and verify service names and visibility. Check `/services/<name>` before registering. If all are missing, POST `/deployments` with `{"uri":"<URI>"}` only. If all exist, verify URI and handler sets match; if partial or incompatible, stop and reconcile explicitly. Never force actual registration or remove existing Restate data. Public service flags refer to Restate's internal ingress, not internet exposure.
@@ -81,7 +80,7 @@ For each URI, POST `/deployments` with `{"uri":"<URI>","dry_run":true,"force":tr
 ## 4. Acceptance before frontend handoff
 
 - Core `/health/live` and `/health/ready` through HTTPS; Fleet `/health/ready` internally with the Fleet CA. Confirm migrations and seed completed and Atlas runtime access succeeds.
-- Verify all five Restate definitions, actual service URIs and visibility; exercise a safe orchestration smoke test before declaring orchestration ready.
+- Verify all Core Restate definitions, actual service URIs and visibility; exercise a safe orchestration smoke test before declaring orchestration ready.
 - Check `/api/docs`, `/api/v1/auth/login`, mandatory initial password change, authorized API reads, browser CORS/login/refresh against the real frontend origin. Deliver the initial credential securely.
 - Verify no private service port is publicly reachable. Back up Restate state and deployment-specific key material. Enrollment/OpAMP access from remote agents, OTLP ingress and observability remain deferred; do not issue real enrollment invitations until the advertised endpoint is reachable and validated.
 
