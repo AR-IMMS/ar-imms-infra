@@ -139,6 +139,8 @@ services:
       OTLP_INGRESS_FLEET_CLIENT_CERT_FILE: /run/otlp-ingress/fleet-client.crt
       OTLP_INGRESS_FLEET_CLIENT_KEY_FILE: /run/otlp-ingress/fleet-client.key
       OTLP_INGRESS_GATEWAY_ORIGIN: http://otel-gateway:4318
+      OTLP_INGRESS_NATS_URL: ${OTLP_INGRESS_NATS_URL:-nats://nats:4222}
+      OTLP_INGRESS_VERIFY_CACHE_TTL: ${OTLP_INGRESS_VERIFY_CACHE_TTL:-30s}
     depends_on: [otel-gateway, fleet-manager]
     networks: [application, observability]
   prometheus:
