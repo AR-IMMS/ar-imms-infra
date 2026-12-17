@@ -27,6 +27,16 @@ services:
       read_only: true
       bind:
         create_host_path: false
+    environment:
+      FLEET_ARTIFACTS_S3_ENDPOINT: ${FLEET_ARTIFACTS_S3_ENDPOINT:-http://minio:9000}
+      FLEET_ARTIFACTS_PUBLIC_ENDPOINT: ${FLEET_ARTIFACTS_PUBLIC_ENDPOINT:-http://127.0.0.1:9000}
+      FLEET_ARTIFACTS_S3_REGION: ${FLEET_ARTIFACTS_S3_REGION:-us-east-1}
+      FLEET_ARTIFACTS_S3_BUCKET: ${FLEET_ARTIFACTS_S3_BUCKET:-ar-imms-artifacts}
+      FLEET_ARTIFACTS_S3_USE_PATH_STYLE: ${FLEET_ARTIFACTS_S3_USE_PATH_STYLE:-true}
+      FLEET_ARTIFACTS_S3_ACCESS_KEY_ID: ${FLEET_ARTIFACTS_S3_ACCESS_KEY_ID:-minioadmin}
+      FLEET_ARTIFACTS_S3_SECRET_ACCESS_KEY: ${FLEET_ARTIFACTS_S3_SECRET_ACCESS_KEY:-minioadmin}
+      FLEET_ARTIFACTS_PRESIGN_TTL: ${FLEET_ARTIFACTS_PRESIGN_TTL:-15m}
+      FLEET_PACKAGE_RELEASES_FILE: ${FLEET_PACKAGE_RELEASES_FILE:-}
 
   core-backend:
     image: ar-imms-local/core-backend:slice02
@@ -118,9 +128,26 @@ services:
     ports:
     - 127.0.0.1:${GATEWAY_HEALTH_PORT:-14133}:13133
 
+  docker-stats-collector:
+    image: ${DOCKER_STATS_COLLECTOR_IMAGE:-ar-imms-otelcol:0.1.0}
+    user: "0:0"
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol/docker-stats-config.yaml"]
+    environment:
+      DOCKER_STATS_HOST_NAME: ${DOCKER_STATS_HOST_NAME:?Set DOCKER_STATS_HOST_NAME to the enrolled host.name}
+    volumes:
+    - /var/run/docker.sock:/var/run/docker.sock:ro
+    - ../configs/observability/otel-gateway/docker-stats-config.yaml:/etc/otelcol/docker-stats-config.yaml:ro
+    depends_on: [otel-gateway]
+    networks: [observability]
+
   grafana:
+    environment:
+      GF_SECURITY_ALLOW_EMBEDDING: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
     ports:
-    - 127.0.0.1:${GRAFANA_PORT:-13000}:3000
+    - "${GRAFANA_PORT:-13000}:3000"
 
   prometheus:
 
@@ -140,3 +167,40 @@ services:
       dockerfile: deploy/docker/Dockerfile.agent
     ports:
     - 127.0.0.1:${SRE_AGENT_HOST_PORT:-18090}:8090
+
+  minio:
+    image: ${MINIO_IMAGE:-minio/minio:latest}
+    command: server /data --console-address ":9001"
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${FLEET_ARTIFACTS_S3_ACCESS_KEY_ID:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${FLEET_ARTIFACTS_S3_SECRET_ACCESS_KEY:-minioadmin}
+    ports:
+    - 127.0.0.1:${MINIO_API_PORT:-9000}:9000
+    - 127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001
+    volumes:
+    - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+    networks: [application]
+
+  minio-init:
+    image: ${MINIO_MC_IMAGE:-minio/mc:latest}
+    depends_on:
+      minio: {condition: service_healthy}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        mc alias set local http://minio:9000 "${FLEET_ARTIFACTS_S3_ACCESS_KEY_ID:-minioadmin}" "${FLEET_ARTIFACTS_S3_SECRET_ACCESS_KEY:-minioadmin}" &&
+        mc mb --ignore-existing "local/${FLEET_ARTIFACTS_S3_BUCKET:-ar-imms-artifacts}" &&
+        mc anonymous set none "local/${FLEET_ARTIFACTS_S3_BUCKET:-ar-imms-artifacts}"
+    restart: "no"
+    networks: [application]
+
+volumes:
+  minio-data: {}

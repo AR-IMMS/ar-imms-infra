@@ -73,7 +73,6 @@ After both SDK hosts start, register through the **private** Restate Admin API (
 
 | Deployment URI | Expected services (public flag) |
 |---|---|
-| `http://fleet-manager:9081` | `FleetIdentityLifecycle` (false) |
 | `http://core-backend:9080` | `FleetEnrollmentEvents` (false), `AgentUnlinkWorkflow` (false), `FleetEnrollmentEventIngress` (true), `FleetOperationSubmission` (true) |
 
 For each URI, POST `/deployments` with `{"uri":"<URI>","dry_run":true,"force":true}` and verify service names and visibility. Check `/services/<name>` before registering. If all are missing, POST `/deployments` with `{"uri":"<URI>"}` only. If all exist, verify URI and handler sets match; if partial or incompatible, stop and reconcile explicitly. Never force actual registration or remove existing Restate data. Public service flags refer to Restate's internal ingress, not internet exposure.
@@ -81,7 +80,7 @@ For each URI, POST `/deployments` with `{"uri":"<URI>","dry_run":true,"force":tr
 ## 4. Acceptance before frontend handoff
 
 - Core `/health/live` and `/health/ready` through HTTPS; Fleet `/health/ready` internally with the Fleet CA. Confirm migrations and seed completed and Atlas runtime access succeeds.
-- Verify all five Restate definitions, actual service URIs and visibility; exercise a safe orchestration smoke test before declaring orchestration ready.
+- Verify all Core Restate definitions, actual service URIs and visibility; exercise a safe orchestration smoke test before declaring orchestration ready.
 - Check `/api/docs`, `/api/v1/auth/login`, mandatory initial password change, authorized API reads, browser CORS/login/refresh against the real frontend origin. Deliver the initial credential securely.
 - Verify no private service port is publicly reachable. Back up Restate state and deployment-specific key material. Enrollment/OpAMP access from remote agents, OTLP ingress and observability remain deferred; do not issue real enrollment invitations until the advertised endpoint is reachable and validated.
 
@@ -136,3 +135,31 @@ agentctl enroll `
 
 agentctl status
 ```
+
+### 5.4 Remote Binary Upgrades (Cloudflare R2 Artifacts)
+
+`fleet-manager` signs short-lived AWS SigV4 pre-signed `GET` URLs against a private Cloudflare R2 bucket for `ar-imms-otelcol` binary upgrades (`POST /api/v1/fleet/agents/{agentId}/restart` with `upgrade_binary: true`). Set the following optional environment variables on the **Platform** deployment when enabling remote upgrades:
+
+- `FLEET_ARTIFACTS_S3_ENDPOINT`: `https://<cloudflare-account-id>.r2.cloudflarestorage.com`
+- `FLEET_ARTIFACTS_PUBLIC_ENDPOINT`: Optional public R2 custom domain or same R2 endpoint reached by rack agents (`https://...`).
+- `FLEET_ARTIFACTS_S3_REGION`: `auto` (default in `deploy/compose.production.yaml`).
+- `FLEET_ARTIFACTS_S3_BUCKET`: Private R2 bucket name (default `ar-imms-artifacts`).
+- `FLEET_ARTIFACTS_S3_USE_PATH_STYLE`: `false` (default for Cloudflare R2).
+- `FLEET_ARTIFACTS_S3_ACCESS_KEY_ID` / `FLEET_ARTIFACTS_S3_SECRET_ACCESS_KEY`: Scoped R2 API token credentials with object read permission.
+- `FLEET_ARTIFACTS_PRESIGN_TTL`: Pre-signed URL TTL (default `15m`).
+- `FLEET_PACKAGE_RELEASES_FILE` or `FLEET_PACKAGE_RELEASES_JSON`: Optional release manifest seed loaded on startup into `fleet_package_releases`.
+
+## 6. High-Availability (Multi-Replica) Deployment
+
+For production deployments requiring N+1 control-plane and ingress redundancy:
+
+1. Use the HA overlay alongside `deploy/compose.production.yaml`:
+
+```bash
+docker compose -f deploy/compose.production.yaml -f deploy/compose.ha.yaml up -d
+```
+
+2. This topology runs:
+   - A 3-node NATS JetStream cluster (`nats`, `nats-2`, `nats-3`) with `FLEET_NATS_STREAM_REPLICAS=3` for `FLEET_EVENTS`, `FLEET_COMMANDS`, and the `fleet_leaders` KV lease bucket (single active sweeper leader at a time).
+   - 2 replicas each of `fleet-manager` and `otlp-ingress` fronted by `ha-proxy` (`configs/ha/nginx-stream.conf`) for L4 TLS/mTLS passthrough on ports `28081`, `28082`, and `14319`.
+
