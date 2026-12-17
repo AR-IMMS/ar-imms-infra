@@ -135,3 +135,18 @@ agentctl enroll `
 
 agentctl status
 ```
+
+## 6. High-Availability (Multi-Replica) Deployment
+
+For production deployments requiring N+1 control-plane and ingress redundancy:
+
+1. Use the HA overlay alongside `deploy/compose.production.yaml`:
+
+```bash
+docker compose -f deploy/compose.production.yaml -f deploy/compose.ha.yaml up -d
+```
+
+2. This topology runs:
+   - A 3-node NATS JetStream cluster (`nats`, `nats-2`, `nats-3`) with `FLEET_NATS_STREAM_REPLICAS=3` for `FLEET_EVENTS`, `FLEET_COMMANDS`, and the `fleet_leaders` KV lease bucket (single active sweeper leader at a time).
+   - 2 replicas each of `fleet-manager` and `otlp-ingress` fronted by `ha-proxy` (`configs/ha/nginx-stream.conf`) for L4 TLS/mTLS passthrough on ports `28081`, `28082`, and `14319`.
+

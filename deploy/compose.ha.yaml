@@ -1,0 +1,130 @@
+# High-Availability multi-replica overlay for deploy/compose.production.yaml:
+#   docker compose -f deploy/compose.production.yaml -f deploy/compose.ha.yaml up -d
+#
+# Provides:
+# - 3-node NATS JetStream cluster (nats, nats-2, nats-3) with Replicas=3 streams & KV leader lock
+# - 2 replicas each for fleet-manager and otlp-ingress behind ha-proxy L4 TLS passthrough
+
+services:
+  nats:
+    command:
+      - '-js'
+      - '-sd'
+      - '/data/jetstream'
+      - '-m'
+      - '8222'
+      - '--server_name'
+      - 'nats-1'
+      - '--cluster_name'
+      - 'ar-imms-nats'
+      - '--cluster'
+      - 'nats://0.0.0.0:6222'
+      - '--routes'
+      - 'nats://nats:6222,nats://nats-2:6222,nats://nats-3:6222'
+
+  nats-2:
+    image: ${NATS_IMAGE:-nats:2.11-alpine}
+    restart: unless-stopped
+    command:
+      - '-js'
+      - '-sd'
+      - '/data/jetstream'
+      - '-m'
+      - '8222'
+      - '--server_name'
+      - 'nats-2'
+      - '--cluster_name'
+      - 'ar-imms-nats'
+      - '--cluster'
+      - 'nats://0.0.0.0:6222'
+      - '--routes'
+      - 'nats://nats:6222,nats://nats-2:6222,nats://nats-3:6222'
+    volumes:
+      - nats-2-data:/data/jetstream
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8222/healthz']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  nats-3:
+    image: ${NATS_IMAGE:-nats:2.11-alpine}
+    restart: unless-stopped
+    command:
+      - '-js'
+      - '-sd'
+      - '/data/jetstream'
+      - '-m'
+      - '8222'
+      - '--server_name'
+      - 'nats-3'
+      - '--cluster_name'
+      - 'ar-imms-nats'
+      - '--cluster'
+      - 'nats://0.0.0.0:6222'
+      - '--routes'
+      - 'nats://nats:6222,nats://nats-2:6222,nats://nats-3:6222'
+    volumes:
+      - nats-3-data:/data/jetstream
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8222/healthz']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  fleet-manager:
+    ports: !reset []
+    deploy:
+      replicas: ${FLEET_MANAGER_REPLICAS:-2}
+    environment:
+      FLEET_NATS_URL: nats://nats:4222,nats://nats-2:4222,nats://nats-3:4222
+      FLEET_NATS_STREAM_REPLICAS: '${FLEET_NATS_STREAM_REPLICAS:-3}'
+    depends_on:
+      nats: {condition: service_healthy}
+      nats-2: {condition: service_healthy}
+      nats-3: {condition: service_healthy}
+
+  otlp-ingress:
+    ports: !reset []
+    deploy:
+      replicas: ${OTLP_INGRESS_REPLICAS:-2}
+    environment:
+      OTLP_INGRESS_NATS_URL: nats://nats:4222,nats://nats-2:4222,nats://nats-3:4222
+      OTLP_INGRESS_VERIFY_CACHE_TTL: ${OTLP_INGRESS_VERIFY_CACHE_TTL:-30s}
+    depends_on:
+      nats: {condition: service_healthy}
+      nats-2: {condition: service_healthy}
+      nats-3: {condition: service_healthy}
+
+  core-backend:
+    environment:
+      NATS_URL: nats://nats:4222,nats://nats-2:4222,nats://nats-3:4222
+    depends_on:
+      nats: {condition: service_healthy}
+      nats-2: {condition: service_healthy}
+      nats-3: {condition: service_healthy}
+
+  ha-proxy:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - '${TAILSCALE_BIND_ADDRESS:?Set TAILSCALE_BIND_ADDRESS}:28081:28081'
+      - '${TAILSCALE_BIND_ADDRESS:?Set TAILSCALE_BIND_ADDRESS}:28082:28082'
+      - '${TAILSCALE_BIND_ADDRESS:?Set TAILSCALE_BIND_ADDRESS}:14319:14319'
+    volumes:
+      - ../configs/ha/nginx-stream.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      fleet-manager: {condition: service_started}
+      otlp-ingress: {condition: service_started}
+    healthcheck:
+      test: ['CMD', 'nginx', '-t']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  nats-2-data: {}
+  nats-3-data: {}
