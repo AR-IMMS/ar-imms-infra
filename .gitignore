@@ -10,3 +10,11 @@
 
 __pycache__/
 *.pyc
+
+# Decrypted SOPS files must never be committed.
+deploy/secrets/production.yaml
+deploy/secrets/production.yml
+deploy/secrets/production.env
+deploy/secrets/*.plain.yaml
+deploy/secrets/*.plain.env
+

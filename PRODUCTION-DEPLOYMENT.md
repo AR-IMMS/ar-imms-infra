@@ -65,6 +65,44 @@ Supply these values using Coolify runtime environment settings (not Git). Requir
 
 Use `openssl rand -base64 32` or `openssl rand -hex 32` as appropriate, with independent calls. Avoid printing values in support logs. Keep signing/encryption keys across redeploys. SameSite remains the Core default (`lax`); validate browser login/refresh with the actual frontend domain, preferably same-site HTTPS. Do not enable cross-site compatibility without verification.
 
+### 2.1 Managing Production Env Vars with SOPS + age (Recommended)
+
+Instead of entering ~55 environment variables manually in the Coolify UI, you can store them encrypted in Git (`deploy/secrets/production.enc.yaml`) using `SOPS + age` and let `.github/workflows/deploy-production.yml` sync them to Coolify via `scripts/sync-coolify-envs.py` before deploying.
+
+1. **One-time setup (local workstation):**
+   - Install `sops` and `age` (`winget install FiloSottile.age Mozilla.sops` on Windows, or `brew install sops age` on macOS).
+   - Generate an `age` keypair (back up the private key in a password manager; never commit it):
+     ```bash
+     age-keygen -o ~/.config/sops/age/keys.txt
+     ```
+     (On Windows PowerShell: `%AppData%\sops\age\keys.txt` or set `$env:SOPS_AGE_KEY_FILE`.)
+   - Copy the `public key: age1...` printed by `age-keygen` into `.sops.yaml` replacing `age1REPLACE_WITH_YOUR_AGE_PUBLIC_KEY`.
+2. **Create the encrypted production file:**
+   On Windows PowerShell (recommended — validates placeholders, encrypts, verifies decrypt + dry-run, then deletes plaintext):
+   ```powershell
+   Copy-Item deploy/secrets/production.example.yaml deploy/secrets/production.yaml
+   # Edit deploy/secrets/production.yaml with your real values (keep YAML flat, use | blocks for PEMs)
+   .\scripts\encrypt-production-secrets.ps1
+   ```
+   Or manually (Linux/macOS/Windows):
+   ```bash
+   cp deploy/secrets/production.example.yaml deploy/secrets/production.yaml
+   # Edit deploy/secrets/production.yaml with your real values (keep YAML flat, use | blocks for PEMs)
+   sops encrypt --filename-override deploy/secrets/production.enc.yaml --output deploy/secrets/production.enc.yaml deploy/secrets/production.yaml
+   rm deploy/secrets/production.yaml
+   ```
+   Verify locally without exposing values:
+   ```bash
+   sops -d --output-type json deploy/secrets/production.enc.yaml | python3 scripts/sync-coolify-envs.py --stdin --dry-run
+   ```
+3. **Configure GitHub Actions secret:**
+   - In GitHub repository **Settings → Environments → `production`**, add secret `SOPS_AGE_KEY` containing the full `AGE-SECRET-KEY-...` line from `keys.txt`.
+   - When `deploy/secrets/production.enc.yaml` is committed to `main`, `.github/workflows/deploy-production.yml` decrypts it in memory, bulk-updates Coolify (`PATCH /api/v1/applications/{uuid}/envs/bulk`), and triggers the deployment. (If `deploy/secrets/production.enc.yaml` is not present, the workflow skips sync cleanly.)
+4. **Ongoing edits:**
+   ```bash
+   sops deploy/secrets/production.enc.yaml
+   ```
+
 ## 3. Deploy and initialize
 
 Deploy the Compose resource. `core-init` is an intentional one-shot container: it runs the migration command and then the existing idempotent IAM seed using the exact Core release image. It must exit 0 before Core starts. Restate hosts and event/unlink settings are disabled only for this init process. Core's running API has signed Restate enabled. If migration fails, inspect sanitized init logs and correct the cause before retrying. A successful one-shot is not a failed long-running service; check how the installed Coolify version reports it.
@@ -143,7 +181,7 @@ agentctl status
 - `FLEET_ARTIFACTS_S3_ENDPOINT`: `https://<cloudflare-account-id>.r2.cloudflarestorage.com`
 - `FLEET_ARTIFACTS_PUBLIC_ENDPOINT`: Optional public R2 custom domain or same R2 endpoint reached by rack agents (`https://...`).
 - `FLEET_ARTIFACTS_S3_REGION`: `auto` (default in `deploy/compose.production.yaml`).
-- `FLEET_ARTIFACTS_S3_BUCKET`: Private R2 bucket name (default `ar-imms-artifacts`).
+- `FLEET_ARTIFACTS_S3_BUCKET`: Private R2 bucket name (defaults to empty in `deploy/compose.production.yaml` so remote binary upgrades remain disabled until R2 settings are provided, e.g., `ar-imms-artifacts`).
 - `FLEET_ARTIFACTS_S3_USE_PATH_STYLE`: `false` (default for Cloudflare R2).
 - `FLEET_ARTIFACTS_S3_ACCESS_KEY_ID` / `FLEET_ARTIFACTS_S3_SECRET_ACCESS_KEY`: Scoped R2 API token credentials with object read permission.
 - `FLEET_ARTIFACTS_PRESIGN_TTL`: Pre-signed URL TTL (default `15m`).
