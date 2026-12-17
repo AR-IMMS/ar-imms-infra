@@ -136,6 +136,19 @@ agentctl enroll `
 agentctl status
 ```
 
+### 5.4 Remote Binary Upgrades (Cloudflare R2 Artifacts)
+
+`fleet-manager` signs short-lived AWS SigV4 pre-signed `GET` URLs against a private Cloudflare R2 bucket for `ar-imms-otelcol` binary upgrades (`POST /api/v1/fleet/agents/{agentId}/restart` with `upgrade_binary: true`). Set the following optional environment variables on the **Platform** deployment when enabling remote upgrades:
+
+- `FLEET_ARTIFACTS_S3_ENDPOINT`: `https://<cloudflare-account-id>.r2.cloudflarestorage.com`
+- `FLEET_ARTIFACTS_PUBLIC_ENDPOINT`: Optional public R2 custom domain or same R2 endpoint reached by rack agents (`https://...`).
+- `FLEET_ARTIFACTS_S3_REGION`: `auto` (default in `deploy/compose.production.yaml`).
+- `FLEET_ARTIFACTS_S3_BUCKET`: Private R2 bucket name (default `ar-imms-artifacts`).
+- `FLEET_ARTIFACTS_S3_USE_PATH_STYLE`: `false` (default for Cloudflare R2).
+- `FLEET_ARTIFACTS_S3_ACCESS_KEY_ID` / `FLEET_ARTIFACTS_S3_SECRET_ACCESS_KEY`: Scoped R2 API token credentials with object read permission.
+- `FLEET_ARTIFACTS_PRESIGN_TTL`: Pre-signed URL TTL (default `15m`).
+- `FLEET_PACKAGE_RELEASES_FILE` or `FLEET_PACKAGE_RELEASES_JSON`: Optional release manifest seed loaded on startup into `fleet_package_releases`.
+
 ## 6. High-Availability (Multi-Replica) Deployment
 
 For production deployments requiring N+1 control-plane and ingress redundancy:
