@@ -130,11 +130,12 @@ services:
 
   docker-stats-collector:
     image: ${DOCKER_STATS_COLLECTOR_IMAGE:-ar-imms-otelcol:0.1.0}
+    profiles: ["docker-stats"]
     user: "0:0"
     restart: unless-stopped
     command: ["--config=/etc/otelcol/docker-stats-config.yaml"]
     environment:
-      DOCKER_STATS_HOST_NAME: ${DOCKER_STATS_HOST_NAME:?Set DOCKER_STATS_HOST_NAME to the enrolled host.name}
+      DOCKER_STATS_HOST_NAME: ${DOCKER_STATS_HOST_NAME:-local-docker-host}
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock:ro
     - ../configs/observability/otel-gateway/docker-stats-config.yaml:/etc/otelcol/docker-stats-config.yaml:ro

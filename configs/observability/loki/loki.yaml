@@ -36,6 +36,7 @@ limits_config:
             - host.name
             - service.name
             - agent_id
+            - node_id
             - os.type
 
 compactor:

@@ -43,6 +43,11 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
+      CORE_ALERT_WEBHOOK_URL: ${CORE_ALERT_WEBHOOK_URL:-http://core-backend:8080/api/v1/monitoring/alerts/grafana}
+      MONITORING_GRAFANA_WEBHOOK_TOKEN: ${MONITORING_GRAFANA_WEBHOOK_TOKEN:-}
+      GF_UNIFIED_ALERTING_STATE_HISTORY_ENABLED: "true"
+      GF_UNIFIED_ALERTING_STATE_HISTORY_BACKEND: "loki"
+      GF_UNIFIED_ALERTING_STATE_HISTORY_LOKI_REMOTE_URL: "http://loki:3100"
     volumes:
       - grafana-data:/var/lib/grafana
     networks: [observability]

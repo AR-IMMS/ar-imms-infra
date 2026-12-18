@@ -8,7 +8,7 @@ contactPoints:
         type: webhook
         disableResolveMessage: false
         settings:
-          url: http://core-backend:8080/api/v1/monitoring/alerts/grafana
+          url: $CORE_ALERT_WEBHOOK_URL
           httpMethod: POST
           authorization_scheme: Bearer
           authorization_credentials: $MONITORING_GRAFANA_WEBHOOK_TOKEN

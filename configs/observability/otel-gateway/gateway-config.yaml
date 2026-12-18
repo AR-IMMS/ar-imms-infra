@@ -49,15 +49,8 @@ exporters:
   otlp_http/tempo:
     endpoint: http://tempo:4318
 
-  otlphttp/loki:
+  otlp_http/loki:
     endpoint: http://loki:3100/otlp
-    tls:
-      insecure: true
-
-  otlphttp/nats:
-    endpoint: http://dp-otlp-nats:4318
-    encoding: json
-    compression: none
     tls:
       insecure: true
 
@@ -79,7 +72,7 @@ service:
         - memory_limiter
         - resource/managed
         - batch
-      exporters: [prometheus, otlphttp/nats]
+      exporters: [prometheus]
 
     metrics/platform:
       receivers: [otlp/platform]
@@ -95,7 +88,7 @@ service:
         - memory_limiter
         - resource/managed
         - batch
-      exporters: [otlp_http/tempo, otlphttp/nats]
+      exporters: [otlp_http/tempo]
 
     traces/platform:
       receivers: [otlp/platform]
@@ -111,7 +104,7 @@ service:
         - memory_limiter
         - resource/managed
         - batch
-      exporters: [otlphttp/loki, otlphttp/nats]
+      exporters: [otlp_http/loki]
 
     logs/platform:
       receivers: [otlp/platform]
@@ -119,4 +112,4 @@ service:
         - memory_limiter
         - resource/platform
         - batch
-      exporters: [otlphttp/loki]
+      exporters: [otlp_http/loki]
