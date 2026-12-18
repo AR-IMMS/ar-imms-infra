@@ -446,6 +446,7 @@ services:
       RESTATE_HOST_PORT: '9080'
       # Ticket & Zammad integration
       TICKET_API_ENABLED: ${TICKET_API_ENABLED:-true}
+      MONITORING_GRAFANA_WEBHOOK_TOKEN: ${MONITORING_GRAFANA_WEBHOOK_TOKEN:-}
       ZAMMAD_BASE_URL: http://zammad-nginx:8080
       ZAMMAD_PRIVATE_HTTP_ORIGIN: http://zammad-nginx:8080
       ZAMMAD_INSTANCE_KEY: ${ZAMMAD_INSTANCE_KEY:-arimms-prod-ticket-1}

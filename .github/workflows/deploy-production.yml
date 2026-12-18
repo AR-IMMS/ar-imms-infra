@@ -6,7 +6,9 @@ on:
     branches: [main]
     paths:
       - deploy/compose.production.yaml
+      - deploy/compose.observability.production.yaml
       - deploy/secrets/production.enc.yaml
+      - deploy/secrets/observability.enc.yaml
 
 permissions:
   contents: read
@@ -35,6 +37,7 @@ jobs:
         env:
           COOLIFY_URL: ${{ vars.COOLIFY_URL }}
           COOLIFY_RESOURCE_UUID: ${{ vars.COOLIFY_RESOURCE_UUID }}
+          COOLIFY_OBSERVABILITY_RESOURCE_UUID: ${{ vars.COOLIFY_OBSERVABILITY_RESOURCE_UUID }}
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
         run: |
@@ -53,6 +56,10 @@ jobs:
           chmod +x "/tmp/sops-${SOPS_VERSION}.linux.amd64"
           "/tmp/sops-${SOPS_VERSION}.linux.amd64" -d --output-type json deploy/secrets/production.enc.yaml \
             | python3 scripts/sync-coolify-envs.py --stdin
+          if [ -f deploy/secrets/observability.enc.yaml ] && [ -n "${COOLIFY_OBSERVABILITY_RESOURCE_UUID:-}" ]; then
+            "/tmp/sops-${SOPS_VERSION}.linux.amd64" -d --output-type json deploy/secrets/observability.enc.yaml \
+              | COOLIFY_RESOURCE_UUID="${COOLIFY_OBSERVABILITY_RESOURCE_UUID}" python3 scripts/sync-coolify-envs.py --stdin
+          fi
           rm -f "/tmp/sops-${SOPS_VERSION}.linux.amd64" "/tmp/sops-${SOPS_VERSION}.checksums.txt"
       - name: Deploy approved Infra revision
         env:
