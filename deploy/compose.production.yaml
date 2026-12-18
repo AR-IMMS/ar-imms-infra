@@ -46,7 +46,7 @@ x-core-tls: &core-tls
     read_only: true
     bind: {create_host_path: false}
 x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:3ded29065d082fc501a76100530aff00b04128e16563ee234a87ff4e09d4095b
-x-otlp-ingress-image: &otlp-ingress-image ghcr.io/ar-imms/otlp-ingress@sha256:e6413738697853c0c4bc125e4f8a69a0df32405f6c4d639222dae70b5e9b8cae
+x-otlp-ingress-image: &otlp-ingress-image ghcr.io/ar-imms/otlp-ingress@sha256:7f4042c7b503f83593639d8e1824bf1eb49ff56bed1563339240e5c4b270e7d0
 services:
   nats:
     image: ${NATS_IMAGE:-nats:2.11-alpine}
