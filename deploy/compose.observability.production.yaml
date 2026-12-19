@@ -8,6 +8,8 @@ services:
         COPY otel-gateway/gateway-config.yaml /etc/otelcol-contrib/config.yaml
     command: [--config=/etc/otelcol-contrib/config.yaml]
     restart: unless-stopped
+    environment:
+      DP_NATS_BRIDGE_ENDPOINT: ${DP_NATS_BRIDGE_ENDPOINT:?Set DP_NATS_BRIDGE_ENDPOINT}
     ports:
       - '${OTEL_BIND_ADDRESS:-127.0.0.1}:4318:4318'
       - '${OTEL_BIND_ADDRESS:-127.0.0.1}:4327:4327'
