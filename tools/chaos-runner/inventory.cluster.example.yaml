@@ -6,6 +6,7 @@ state_dir: .chaos/state
 
 hosts:
   - name: win-ws01
+    node_id: "win-ws01"
     connection:
       driver: local
     agent:

@@ -14,7 +14,8 @@ import (
 // HostCPUStress spawns `chaos-runner stress cpu` on a host with a bounded duty cycle and TTL.
 type HostCPUStress struct{}
 
-func (HostCPUStress) Type() string { return "host_cpu_stress" }
+func (HostCPUStress) Type() string  { return "host_cpu_stress" }
+func (HostCPUStress) Scope() string { return fault.ScopeInfra }
 
 func (HostCPUStress) Validate(params map[string]any, target inventory.TargetRef) error {
 	if target.Kind != inventory.KindHost {

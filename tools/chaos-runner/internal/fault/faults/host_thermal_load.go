@@ -16,7 +16,8 @@ const defaultThermalPromQL = `max({__name__=~"(lhm_.*temperature.*|node_hwmon_te
 // HostThermalLoad spawns `chaos-runner stress thermal` across physical host cores.
 type HostThermalLoad struct{}
 
-func (HostThermalLoad) Type() string { return "host_thermal_load" }
+func (HostThermalLoad) Type() string  { return "host_thermal_load" }
+func (HostThermalLoad) Scope() string { return fault.ScopeInfra }
 
 func (HostThermalLoad) Validate(_ map[string]any, target inventory.TargetRef) error {
 	if target.Kind != inventory.KindHost {

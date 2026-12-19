@@ -20,7 +20,8 @@ type diskPressureState struct {
 	Phase    string `json:"phase"`
 }
 
-func (DiskPressure) Type() string { return "disk_pressure" }
+func (DiskPressure) Type() string  { return "disk_pressure" }
+func (DiskPressure) Scope() string { return fault.ScopeAppHook }
 
 func (DiskPressure) Validate(params map[string]any, target inventory.TargetRef) error {
 	if target.Kind != inventory.KindContainer {

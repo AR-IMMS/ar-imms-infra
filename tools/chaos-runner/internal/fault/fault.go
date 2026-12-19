@@ -17,6 +17,17 @@ import (
 // ErrNotYet indicates Verify ran cleanly but the fault effect is not yet observable.
 var ErrNotYet = errors.New("fault effect not yet observable")
 
+// Fault scope distinguishes generic DC infrastructure faults from demo app hooks.
+const (
+	ScopeInfra   = "infra"
+	ScopeAppHook = "app_hook"
+)
+
+// ScopedFault is optionally implemented by Fault plugins to declare their target scope.
+type ScopedFault interface {
+	Scope() string
+}
+
 // PlannedAction describes a side-effect-free action preview produced by Fault.Plan.
 type PlannedAction struct {
 	Driver      string   `json:"driver"`

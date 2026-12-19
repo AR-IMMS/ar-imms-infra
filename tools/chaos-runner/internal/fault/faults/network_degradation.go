@@ -26,7 +26,8 @@ type netDegradationState struct {
 	NetemHandle string   `json:"netem_handle,omitempty"`
 }
 
-func (NetworkDegradation) Type() string { return "network_degradation" }
+func (NetworkDegradation) Type() string  { return "network_degradation" }
+func (NetworkDegradation) Scope() string { return fault.ScopeInfra }
 
 func (NetworkDegradation) Validate(params map[string]any, target inventory.TargetRef) error {
 	backend, _ := fault.ParamString(params, "backend", "toxiproxy")

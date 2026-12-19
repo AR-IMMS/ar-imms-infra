@@ -18,7 +18,8 @@ type workerLatencyState struct {
 	ChaosURL string `json:"chaos_url"`
 }
 
-func (WorkerLatency) Type() string { return "worker_latency" }
+func (WorkerLatency) Type() string  { return "worker_latency" }
+func (WorkerLatency) Scope() string { return fault.ScopeAppHook }
 
 func (WorkerLatency) Validate(params map[string]any, target inventory.TargetRef) error {
 	if target.Kind != inventory.KindContainer {

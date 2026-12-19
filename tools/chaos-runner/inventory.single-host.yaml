@@ -6,6 +6,8 @@ state_dir: .chaos/state
 
 hosts:
   - name: local
+    # Optional Fleet node_id (matches otlp-ingress / M1 Parquet / M2 Correlator)
+    # node_id: "local-dev-01"
     connection:
       driver: local
     agent:

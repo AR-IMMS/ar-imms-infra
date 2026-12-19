@@ -22,7 +22,8 @@ type memoryLeakState struct {
 	InjectedAt       time.Time `json:"injected_at"`
 }
 
-func (WorkerMemoryLeak) Type() string { return "worker_memory_leak" }
+func (WorkerMemoryLeak) Type() string  { return "worker_memory_leak" }
+func (WorkerMemoryLeak) Scope() string { return fault.ScopeAppHook }
 
 func (WorkerMemoryLeak) Validate(params map[string]any, target inventory.TargetRef) error {
 	if target.Kind != inventory.KindContainer {

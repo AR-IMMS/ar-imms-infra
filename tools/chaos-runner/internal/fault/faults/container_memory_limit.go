@@ -20,7 +20,8 @@ type memoryLimitState struct {
 	TargetBytes int64                `json:"target_bytes"`
 }
 
-func (ContainerMemoryLimit) Type() string { return "container_memory_limit" }
+func (ContainerMemoryLimit) Type() string  { return "container_memory_limit" }
+func (ContainerMemoryLimit) Scope() string { return fault.ScopeInfra }
 
 func (ContainerMemoryLimit) Validate(params map[string]any, target inventory.TargetRef) error {
 	if target.Kind != inventory.KindContainer {
