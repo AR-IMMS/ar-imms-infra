@@ -47,7 +47,7 @@ x-core-tls: &core-tls
     bind: {create_host_path: false}
 x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:61e1432a60f7969677c04c85a856484822f8ce6cfa3acf3fc444f906f2e8f2f1
 x-otlp-ingress-image: &otlp-ingress-image ghcr.io/ar-imms/otlp-ingress@sha256:2ee9e29f932a347d9fcf84376a464d0fdd514e181e1ab258dc636b97346bc4ba
-x-telemetry-sink-image: &telemetry-sink-image ghcr.io/ar-imms/telemetry-sink@sha256:968822d5793cbc0fb13dbd4edc5125c7b552a27d5c5eefeaa3d3e58299811608
+x-telemetry-sink-image: &telemetry-sink-image ghcr.io/ar-imms/telemetry-sink@sha256:bccbf1f5e2ac899cd68a2131dc09aeb18c99ec38cc380be4ea2685be188ca03d
 services:
   nats:
     image: ${NATS_IMAGE:-nats:2.11-alpine}
@@ -137,14 +137,14 @@ services:
     restart: unless-stopped
     init: true
     stop_grace_period: 15s
-    mem_limit: 256m
+    mem_limit: 320m
     ports:
       - '${TAILSCALE_BIND_ADDRESS:?Set TAILSCALE_BIND_ADDRESS}:14320:4318'
     command:
       - --nats-url=nats://nats:4222
       - --output-mode=r2
       - --flush-interval=10m
-      - --flush-max-rows=200000
+      - --flush-max-rows=300000
       - --otlp-http-listen=:4318
       - --denylist=/app/definitions/leakage/denylist.yaml
     environment:
