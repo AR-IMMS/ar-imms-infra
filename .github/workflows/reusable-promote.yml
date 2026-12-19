@@ -35,7 +35,9 @@ jobs:
           set -euo pipefail
 
           case "$SERVICE" in
-            core-backend|fleet-manager) ;;
+            core-backend) expected_repo="ar-imms/core-backend" ;;
+            fleet-manager) expected_repo="ar-imms/fleet-manager" ;;
+            telemetry-sink) expected_repo="ar-imms/ar-imms-data-platform" ;;
             *) echo "::error::Unsupported service"; exit 1 ;;
           esac
 
@@ -44,7 +46,7 @@ jobs:
             *) echo "::error::Unsupported release ref"; exit 1 ;;
           esac
 
-          [[ "${GITHUB_REPOSITORY,,}" == "ar-imms/$SERVICE" ]]
+          [[ "${GITHUB_REPOSITORY,,}" == "$expected_repo" ]]
           [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
 

@@ -47,6 +47,7 @@ x-core-tls: &core-tls
     bind: {create_host_path: false}
 x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:8c0aad1012cdae3d655eb4c9c58edcff3706653b2e71bc1dc2ccb7c971252040
 x-otlp-ingress-image: &otlp-ingress-image ghcr.io/ar-imms/otlp-ingress@sha256:2ee9e29f932a347d9fcf84376a464d0fdd514e181e1ab258dc636b97346bc4ba
+x-telemetry-sink-image: &telemetry-sink-image ghcr.io/ar-imms/telemetry-sink@sha256:0000000000000000000000000000000000000000000000000000000000000000
 services:
   nats:
     image: ${NATS_IMAGE:-nats:2.11-alpine}
@@ -131,6 +132,34 @@ services:
         bind: {create_host_path: false}
     depends_on:
       nats: {condition: service_healthy}
+  telemetry-sink:
+    image: *telemetry-sink-image
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    mem_limit: 128m
+    ports:
+      - '${TAILSCALE_BIND_ADDRESS:?Set TAILSCALE_BIND_ADDRESS}:14320:4318'
+    command:
+      - --nats-url=nats://nats:4222
+      - --output-mode=r2
+      - --flush-interval=5m
+      - --flush-max-rows=5000
+      - --otlp-http-listen=:4318
+      - --denylist=/app/definitions/leakage/denylist.yaml
+    environment:
+      R2_ENDPOINT: ${TELEMETRY_R2_ENDPOINT:?Set TELEMETRY_R2_ENDPOINT}
+      R2_BUCKET: ${TELEMETRY_R2_BUCKET:-ar-imms}
+      R2_PREFIX: ${TELEMETRY_R2_PREFIX:-}
+      R2_ACCESS_KEY_ID: ${TELEMETRY_R2_ACCESS_KEY_ID:?Set TELEMETRY_R2_ACCESS_KEY_ID}
+      R2_SECRET_ACCESS_KEY: ${TELEMETRY_R2_SECRET_ACCESS_KEY:?Set TELEMETRY_R2_SECRET_ACCESS_KEY}
+    depends_on:
+      nats: {condition: service_healthy}
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:4318/healthz']
+      interval: 15s
+      timeout: 5s
+      retries: 5
   otlp-ingress:
     image: *otlp-ingress-image
     restart: unless-stopped

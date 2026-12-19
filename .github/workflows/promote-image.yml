@@ -71,6 +71,7 @@ jobs:
           case "$SERVICE" in
             core-backend) slug=core ;;
             fleet-manager) slug=fleet ;;
+            telemetry-sink) slug=telemetry-sink ;;
             *) exit 1 ;;
           esac
           branch="promote/${slug}-${SOURCE_COMMIT}-${DIGEST#sha256:}"

@@ -13,6 +13,10 @@ SERVICES = {
         "anchor": "fleet-image",
         "repository": "ghcr.io/ar-imms/fleet-manager",
     },
+    "telemetry-sink": {
+        "anchor": "telemetry-sink-image",
+        "repository": "ghcr.io/ar-imms/telemetry-sink",
+    },
 }
 
 
