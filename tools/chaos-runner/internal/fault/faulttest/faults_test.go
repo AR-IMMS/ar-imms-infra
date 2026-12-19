@@ -474,3 +474,23 @@ func TestRegistryAndSpecialVerifications(t *testing.T) {
 		t.Fatalf("expected 8 MiB side effect for disk fill, got %+v", diskEv.SideEffects)
 	}
 }
+
+func TestFaultRegistryScopes(t *testing.T) {
+	reg := faults.NewDefaultRegistry()
+	expected := map[string]string{
+		"container_cpu_throttle": fault.ScopeInfra,
+		"container_memory_limit": fault.ScopeInfra,
+		"host_cpu_stress":        fault.ScopeInfra,
+		"host_thermal_load":      fault.ScopeInfra,
+		"network_degradation":    fault.ScopeInfra,
+		"worker_memory_leak":     fault.ScopeAppHook,
+		"worker_latency":         fault.ScopeAppHook,
+		"disk_pressure":          fault.ScopeAppHook,
+		"load_profile":           fault.ScopeAppHook,
+	}
+	for name, want := range expected {
+		if got := reg.ScopeOf(name); got != want {
+			t.Fatalf("ScopeOf(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

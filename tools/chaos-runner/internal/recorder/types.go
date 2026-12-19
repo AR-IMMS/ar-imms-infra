@@ -37,6 +37,7 @@ type Record struct {
 	FaultType        string            `json:"fault_type"`
 	Faults           []FaultRecord     `json:"faults"`
 	TargetHosts      []string          `json:"target_hosts"`
+	TargetNodeIDs    []string          `json:"target_node_ids,omitempty"`
 	RequestedAt      *time.Time        `json:"requested_at,omitempty"`
 	InjectedAt       *time.Time        `json:"injected_at,omitempty"`
 	EffectVerifiedAt *time.Time        `json:"effect_verified_at,omitempty"`
@@ -88,6 +89,7 @@ type EntityRef struct {
 	Kind        string `json:"kind"`
 	Service     string `json:"service,omitempty"`
 	Host        string `json:"host"`
+	NodeID      string `json:"node_id,omitempty"`
 	Name        string `json:"name,omitempty"`
 	ContainerID string `json:"container_id,omitempty"`
 }

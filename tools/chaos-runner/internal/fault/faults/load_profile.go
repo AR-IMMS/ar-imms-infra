@@ -19,7 +19,8 @@ type loadProfileState struct {
 	OrigProfile map[string]any `json:"orig_profile,omitempty"`
 }
 
-func (LoadProfile) Type() string { return "load_profile" }
+func (LoadProfile) Type() string  { return "load_profile" }
+func (LoadProfile) Scope() string { return fault.ScopeAppHook }
 
 func (LoadProfile) Validate(params map[string]any, target inventory.TargetRef) error {
 	if target.Kind != inventory.KindContainer {

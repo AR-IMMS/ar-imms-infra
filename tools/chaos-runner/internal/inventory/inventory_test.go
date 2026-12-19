@@ -137,3 +137,34 @@ hosts:
 		t.Fatal("expected error when known_hosts is missing for ssh host")
 	}
 }
+
+func TestHostNodeIDPropagatesToContainersAndSelector(t *testing.T) {
+	raw := `apiVersion: chaos.ar-imms/v1
+kind: Inventory
+metadata: { name: node-id-test }
+hosts:
+  - name: ovh-01
+    node_id: "smoke-ovh-01"
+    connection: { driver: local }
+    labels: { role: host }
+containers:
+  - name: worker-01
+    host: ovh-01
+    resolve: { container_name: edge-worker }
+    labels: { role: worker }
+`
+	inv, err := Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	matches, err := inv.Resolve(Selector{
+		Kind:        KindContainer,
+		MatchLabels: map[string]string{"node_id": "smoke-ovh-01"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) != 1 || matches[0].NodeID != "smoke-ovh-01" || matches[0].Name != "worker-01" {
+		t.Fatalf("expected container to inherit node_id=smoke-ovh-01, got %+v", matches)
+	}
+}

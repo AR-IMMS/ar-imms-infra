@@ -63,6 +63,8 @@ func execute(args []string, stdout, stderr io.Writer) error {
 		return cmdValidate(rest, stdout, stderr)
 	case "inventory":
 		return cmdInventory(rest, stdout, stderr)
+	case "faults":
+		return cmdFaults(stdout)
 	case "stress":
 		return cmdStress(rest, stderr)
 	case "reaper":
@@ -85,6 +87,7 @@ Subcommands:
   recover    Revert any pending faults recorded in the WAL
   validate   Validate inventory, scenarios, and target selectors
   inventory  Inspect and resolve inventory selectors (inventory resolve)
+  faults     List registered fault plugins and their scope (infra vs app_hook)
   stress     Target-side stress agent (stress cpu|thermal)
   reaper     Target-side dead-man lease reaper (reaper --lease <file>)`)
 }
@@ -380,6 +383,14 @@ func cmdInventory(args []string, stdout, stderr io.Writer) error {
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(matches)
+}
+
+func cmdFaults(stdout io.Writer) error {
+	reg := faults.NewDefaultRegistry()
+	for _, name := range reg.Names() {
+		fmt.Fprintf(stdout, "%-26s scope=%s\n", name, reg.ScopeOf(name))
+	}
+	return nil
 }
 
 func cmdStress(args []string, stderr io.Writer) error {

@@ -116,6 +116,7 @@ func (inv *Inventory) candidatesForKind(kind string) ([]TargetRef, error) {
 				Kind:   KindHost,
 				Name:   h.Name,
 				Host:   h.Name,
+				NodeID: h.NodeID,
 				Labels: cloneMap(h.Labels.Values),
 				Tags:   append([]string(nil), h.Labels.Tags...),
 			})
@@ -130,10 +131,15 @@ func (inv *Inventory) candidatesForKind(kind string) ([]TargetRef, error) {
 				cp := *c.Network
 				netRef = &cp
 			}
+			var nodeID string
+			if h, ok := inv.HostByName(c.Host); ok {
+				nodeID = h.NodeID
+			}
 			out = append(out, TargetRef{
 				Kind:      KindContainer,
 				Name:      c.Name,
 				Host:      c.Host,
+				NodeID:    nodeID,
 				Resolve:   &res,
 				Labels:    cloneMap(c.Labels.Values),
 				Tags:      append([]string(nil), c.Labels.Tags...),
@@ -145,10 +151,15 @@ func (inv *Inventory) candidatesForKind(kind string) ([]TargetRef, error) {
 	case KindService:
 		out := make([]TargetRef, 0, len(inv.Services))
 		for _, s := range inv.Services {
+			var nodeID string
+			if h, ok := inv.HostByName(s.Host); ok {
+				nodeID = h.NodeID
+			}
 			out = append(out, TargetRef{
 				Kind:      KindService,
 				Name:      s.Name,
 				Host:      s.Host,
+				NodeID:    nodeID,
 				Labels:    cloneMap(s.Labels.Values),
 				Tags:      append([]string(nil), s.Labels.Tags...),
 				Endpoints: cloneMap(s.Endpoints),
@@ -169,6 +180,9 @@ func matchesSelector(t TargetRef, sel Selector) (bool, error) {
 			continue
 		}
 		got, ok := t.Labels[k]
+		if !ok && k == "node_id" && t.NodeID != "" {
+			got, ok = t.NodeID, true
+		}
 		if !ok || got != want {
 			return false, nil
 		}

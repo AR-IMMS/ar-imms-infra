@@ -277,6 +277,7 @@ func (e *Engine) runOne(ctx context.Context, item ScheduledItem) recorder.Record
 
 	prepared, targetHosts, prepErr := e.prepareFaults(ctx, logEnv, inv, rng, expID, inst.Faults, reqTime, timeline.Fault.Duration+30*time.Second)
 	rec.TargetHosts = targetHosts
+	rec.TargetNodeIDs = collectTargetNodeIDs(prepared)
 	if prepErr != nil {
 		e.revertPrepared(context.Background(), logEnv, prepared, inv, nil)
 		e.revertLoadProfile(loadHandle, logEnv)
@@ -928,6 +929,7 @@ func resolveGroundTruthEntities(inv *inventory.Inventory, gt scenario.GroundTrut
 				Kind:    m.Kind,
 				Service: m.Name,
 				Host:    m.Host,
+				NodeID:  m.NodeID,
 				Name:    m.Name,
 			}
 		}
@@ -939,6 +941,7 @@ func resolveGroundTruthEntities(inv *inventory.Inventory, gt scenario.GroundTrut
 					Kind:    m.Kind,
 					Service: m.Name,
 					Host:    m.Host,
+					NodeID:  m.NodeID,
 					Name:    m.Name,
 				})
 			}
@@ -952,6 +955,18 @@ func collectFaultRecords(prepared []*preparedFault) []recorder.FaultRecord {
 		out = append(out, pf.record)
 	}
 	return out
+}
+
+func collectTargetNodeIDs(prepared []*preparedFault) []string {
+	set := make(map[string]struct{})
+	for _, pf := range prepared {
+		for _, t := range pf.record.Targets {
+			if t.NodeID != "" {
+				set[t.NodeID] = struct{}{}
+			}
+		}
+	}
+	return mapKeysSorted(set)
 }
 
 func summarizeFaultTimes(rec *recorder.Record) {

@@ -85,6 +85,7 @@ type Inventory struct {
 // Host represents a local or SSH-accessible physical/VM host.
 type Host struct {
 	Name       string           `yaml:"name"`
+	NodeID     string           `yaml:"node_id,omitempty" json:"node_id,omitempty"`
 	Connection ConnectionConfig `yaml:"connection"`
 	Agent      AgentConfig      `yaml:"agent,omitempty"`
 	Labels     Labels           `yaml:"labels"`
@@ -146,6 +147,7 @@ type TargetRef struct {
 	Kind        string            `json:"kind"`
 	Name        string            `json:"name"`
 	Host        string            `json:"host"`
+	NodeID      string            `json:"node_id,omitempty"`
 	ContainerID string            `json:"container_id,omitempty"`
 	Resolve     *ResolveSpec      `json:"resolve,omitempty"`
 	Labels      map[string]string `json:"labels,omitempty"`

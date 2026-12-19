@@ -23,7 +23,8 @@ type cpuThrottleState struct {
 	AppliedCPUs   float64              `json:"applied_cpus"`
 }
 
-func (ContainerCPUThrottle) Type() string { return "container_cpu_throttle" }
+func (ContainerCPUThrottle) Type() string  { return "container_cpu_throttle" }
+func (ContainerCPUThrottle) Scope() string { return fault.ScopeInfra }
 
 func (ContainerCPUThrottle) Validate(params map[string]any, target inventory.TargetRef) error {
 	if target.Kind != inventory.KindContainer {

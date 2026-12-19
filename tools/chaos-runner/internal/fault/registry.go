@@ -46,6 +46,18 @@ func (r *Registry) KnownTypes() map[string]struct{} {
 	return out
 }
 
+// ScopeOf returns the declared fault scope ("infra" or "app_hook"), defaulting to ScopeInfra.
+func (r *Registry) ScopeOf(typeName string) string {
+	f, ok := r.Get(typeName)
+	if !ok {
+		return ScopeInfra
+	}
+	if sf, ok := f.(ScopedFault); ok {
+		return sf.Scope()
+	}
+	return ScopeInfra
+}
+
 // Names returns sorted registered fault type names.
 func (r *Registry) Names() []string {
 	r.mu.RLock()
