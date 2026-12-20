@@ -125,6 +125,8 @@ services:
     - 127.0.0.1:${NATS_MONITOR_HOST_PORT:-8222}:8222
 
   otel-gateway:
+    environment:
+      DP_NATS_BRIDGE_ENDPOINT: ${DP_NATS_BRIDGE_ENDPOINT:-http://dp-otlp-nats:4318}
     ports:
     - 127.0.0.1:${GATEWAY_HEALTH_PORT:-14133}:13133
 
@@ -166,8 +168,14 @@ services:
     build:
       context: ${SRE_AGENT_BUILD_CONTEXT:-../../ar-imms-data-platform}
       dockerfile: deploy/docker/Dockerfile.agent
+    mem_limit: 1g
+    environment:
+      QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}
+    depends_on:
+      qdrant: {condition: service_started}
     ports:
     - 127.0.0.1:${SRE_AGENT_HOST_PORT:-18090}:8090
+    networks: [application, observability, sre-agent]
 
   minio:
     image: ${MINIO_IMAGE:-minio/minio:latest}
