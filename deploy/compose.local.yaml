@@ -186,7 +186,7 @@ services:
     networks: [application, observability, sre-agent]
 
   minio:
-    image: ${MINIO_IMAGE:-minio/minio:latest}
+    image: ${MINIO_IMAGE:-pgsty/minio:latest}
     command: server /data --console-address ":9001"
     restart: unless-stopped
     environment:
@@ -206,7 +206,7 @@ services:
     networks: [application]
 
   minio-init:
-    image: ${MINIO_MC_IMAGE:-minio/mc:latest}
+    image: ${MINIO_MC_IMAGE:-pgsty/mc:latest}
     depends_on:
       minio: {condition: service_healthy}
     entrypoint:
