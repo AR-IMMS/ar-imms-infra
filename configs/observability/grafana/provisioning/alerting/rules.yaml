@@ -241,6 +241,7 @@ groups:
         title: Node Telemetry Heartbeat Absent
         condition: C
         for: 2m
+        keep_firing_for: 10m
         noDataState: Alerting
         execErrState: Alerting
         labels:
@@ -255,7 +256,7 @@ groups:
               to: 0
             datasourceUid: prometheus
             model:
-              expr: 'time() - max by (node_id, host_name) (timestamp(system_cpu_time_seconds_total{node_id=~".+"}))'
+              expr: 'time() - max by (node_id, host_name) (max_over_time(timestamp(system_cpu_time_seconds_total{node_id=~".+"})[24h:1m]))'
               refId: A
           - refId: B
             relativeTimeRange:
