@@ -10,7 +10,7 @@ groups:
         title: Host CPU Utilization High
         condition: C
         for: 1m
-        noDataState: OK
+        noDataState: KeepLast
         execErrState: OK
         labels:
           signal_class: metric
@@ -56,7 +56,7 @@ groups:
         title: Workload Memory Usage High
         condition: C
         for: 1m
-        noDataState: OK
+        noDataState: KeepLast
         execErrState: OK
         labels:
           signal_class: metric
@@ -102,7 +102,7 @@ groups:
         title: Service Error Rate High
         condition: C
         for: 30s
-        noDataState: OK
+        noDataState: KeepLast
         execErrState: OK
         labels:
           signal_class: trace
@@ -148,7 +148,7 @@ groups:
         title: Service P95 Latency High
         condition: C
         for: 1m
-        noDataState: OK
+        noDataState: KeepLast
         execErrState: OK
         labels:
           signal_class: trace
@@ -194,7 +194,7 @@ groups:
         title: Service Error Log Burst
         condition: C
         for: 30s
-        noDataState: OK
+        noDataState: KeepLast
         execErrState: OK
         labels:
           signal_class: log
@@ -235,4 +235,51 @@ groups:
                 - evaluator:
                     type: gt
                     params: [10]
+              refId: C
+
+      - uid: arimms_node_heartbeat_absent
+        title: Node Telemetry Heartbeat Absent
+        condition: C
+        for: 2m
+        keep_firing_for: 10m
+        noDataState: Alerting
+        execErrState: Alerting
+        labels:
+          signal_class: availability
+          severity: critical
+        annotations:
+          summary: "No telemetry heartbeat from node {{ $labels.node_id }} ({{ $labels.host_name }}) for >120s"
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: prometheus
+            model:
+              expr: 'time() - max by (node_id, host_name) (max_over_time(timestamp(system_cpu_time_seconds_total{node_id=~".+"})[24h:1m]))'
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [120]
               refId: C

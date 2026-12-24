@@ -125,6 +125,8 @@ services:
     - 127.0.0.1:${NATS_MONITOR_HOST_PORT:-8222}:8222
 
   otel-gateway:
+    environment:
+      DP_NATS_BRIDGE_ENDPOINT: ${DP_NATS_BRIDGE_ENDPOINT:-http://dp-otlp-nats:4318}
     ports:
     - 127.0.0.1:${GATEWAY_HEALTH_PORT:-14133}:13133
 
@@ -166,11 +168,25 @@ services:
     build:
       context: ${SRE_AGENT_BUILD_CONTEXT:-../../ar-imms-data-platform}
       dockerfile: deploy/docker/Dockerfile.agent
+    mem_limit: 1g
+    environment:
+      QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}
+      NATS_URL: ${NATS_URL:-nats://nats:4222}
+      SNAPSHOT_STORE_MODE: ${SNAPSHOT_STORE_MODE:-r2}
+      R2_ENDPOINT: ${R2_ENDPOINT:-http://minio:9000}
+      R2_BUCKET: ${R2_BUCKET:-ar-imms-snapshots}
+      R2_ACCESS_KEY_ID: ${FLEET_ARTIFACTS_S3_ACCESS_KEY_ID:-minioadmin}
+      R2_SECRET_ACCESS_KEY: ${FLEET_ARTIFACTS_S3_SECRET_ACCESS_KEY:-minioadmin}
+    depends_on:
+      qdrant: {condition: service_started}
+      minio-init: {condition: service_completed_successfully}
+      nats: {condition: service_healthy}
     ports:
     - 127.0.0.1:${SRE_AGENT_HOST_PORT:-18090}:8090
+    networks: [application, observability, sre-agent]
 
   minio:
-    image: ${MINIO_IMAGE:-minio/minio:latest}
+    image: ${MINIO_IMAGE:-pgsty/minio:latest}
     command: server /data --console-address ":9001"
     restart: unless-stopped
     environment:
@@ -190,7 +206,7 @@ services:
     networks: [application]
 
   minio-init:
-    image: ${MINIO_MC_IMAGE:-minio/mc:latest}
+    image: ${MINIO_MC_IMAGE:-pgsty/mc:latest}
     depends_on:
       minio: {condition: service_healthy}
     entrypoint:
@@ -199,9 +215,22 @@ services:
       - |
         mc alias set local http://minio:9000 "${FLEET_ARTIFACTS_S3_ACCESS_KEY_ID:-minioadmin}" "${FLEET_ARTIFACTS_S3_SECRET_ACCESS_KEY:-minioadmin}" &&
         mc mb --ignore-existing "local/${FLEET_ARTIFACTS_S3_BUCKET:-ar-imms-artifacts}" &&
-        mc anonymous set none "local/${FLEET_ARTIFACTS_S3_BUCKET:-ar-imms-artifacts}"
+        mc anonymous set none "local/${FLEET_ARTIFACTS_S3_BUCKET:-ar-imms-artifacts}" &&
+        mc mb --ignore-existing "local/${R2_BUCKET:-ar-imms-snapshots}" &&
+        mc anonymous set none "local/${R2_BUCKET:-ar-imms-snapshots}"
     restart: "no"
+    networks: [application]
+
+  qdrant:
+    image: qdrant/qdrant:v1.16.3
+    restart: unless-stopped
+    ports:
+    - 127.0.0.1:${QDRANT_HOST_PORT:-6333}:6333
+    volumes:
+    - qdrant-data:/qdrant/storage
+    mem_limit: 512m
     networks: [application]
 
 volumes:
   minio-data: {}
+  qdrant-data: {}
