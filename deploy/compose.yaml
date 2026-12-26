@@ -21,10 +21,11 @@ services:
             catch (initError) {}
           }
           quit(db.hello().isWritablePrimary ? 0 : 1);
-      interval: 5s
-      timeout: 3s
-      retries: 20
-      start_period: 10s
+      interval: 30s
+      start_interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
   nats:
     image: ${NATS_IMAGE:-nats:2.11-alpine}
     restart: unless-stopped
@@ -155,6 +156,11 @@ services:
       - type: bind
         source: ../configs/observability/prometheus/prometheus.yml
         target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../configs/observability/prometheus/rules
+        target: /etc/prometheus/rules
         read_only: true
         bind: {create_host_path: false}
       - prometheus-data:/prometheus
