@@ -1,0 +1,32 @@
+groups:
+  - name: mongodb_telemetry_dedup
+    interval: 15s
+    rules:
+      # Server-level metrics emitted per db.namespace by mongodbreceiver;
+      # deduplicate via max() to avoid 6x overcounting in dashboards.
+      - record: mongodb:memory_usage_bytes:dedup
+        expr: max by (service_instance_id, host_name, type) (mongodb_memory_usage_bytes)
+
+      - record: mongodb:connection_count:dedup
+        expr: max by (service_instance_id, host_name, type) (mongodb_connection_count)
+
+      - record: mongodb:document_operation_rate:1m
+        expr: max by (service_instance_id, host_name, operation) (rate(mongodb_document_operation_count_total[1m]))
+
+      - record: mongodb:operation_rate:1m
+        expr: sum by (service_instance_id, host_name, operation) (rate(mongodb_operation_count_total[1m]))
+
+      - record: mongodb:network_transmit_bytes_rate:1m
+        expr: sum by (service_instance_id, host_name) (rate(mongodb_network_io_transmit_bytes_total[1m]))
+
+      - record: mongodb:network_receive_bytes_rate:1m
+        expr: sum by (service_instance_id, host_name) (rate(mongodb_network_io_receive_bytes_total[1m]))
+
+      - record: mongodb:cache_hit_ratio:5m
+        expr: >-
+          sum by (service_instance_id, host_name) (rate(mongodb_cache_operations_total{type="hit"}[5m]))
+          /
+          clamp_min(sum by (service_instance_id, host_name) (rate(mongodb_cache_operations_total[5m])), 1e-9)
+
+      - record: mongodb:database_storage_bytes:by_db
+        expr: max by (service_instance_id, host_name, db_namespace) (mongodb_storage_size_bytes)
