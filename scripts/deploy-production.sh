@@ -5,7 +5,9 @@ set -euo pipefail
 : "${COOLIFY_RESOURCE_UUID:?Missing resource UUID}"
 : "${COOLIFY_TOKEN:?Missing API token}"
 : "${EXPECTED_COMMIT:?Missing expected Infra commit}"
-: "${CORE_READY_URL:?Missing Core readiness URL}"
+if [[ "${SKIP_CORE_READY_CHECK:-false}" != "true" ]]; then
+  : "${CORE_READY_URL:?Missing Core readiness URL}"
+fi
 base=${COOLIFY_URL%/}
 [[ $base =~ ^https?://[^/]+$ ]] || { echo 'Invalid Coolify base URL' >&2; exit 1; }
 [[ $COOLIFY_RESOURCE_UUID =~ ^[a-zA-Z0-9-]+$ ]] || exit 1
@@ -30,6 +32,10 @@ for ((attempt=1; attempt<=120; attempt++)); do
       [[ $actual == "$EXPECTED_COMMIT" ]] || {
         echo 'Deployment commit differs from approved Infra revision; inspect Coolify.' >&2; exit 1;
       }
+      if [[ "${SKIP_CORE_READY_CHECK:-false}" == "true" ]]; then
+        echo 'Deployment finished; expected commit verified.'
+        exit 0
+      fi
       for ((probe=1; probe<=12; probe++)); do
         if curl --silent --show-error --fail --connect-timeout 5 --max-time 10 \
           "$CORE_READY_URL" | jq -e '.status == "ok"' >/dev/null; then

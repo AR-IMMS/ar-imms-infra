@@ -9,6 +9,7 @@ on:
       - deploy/compose.observability.production.yaml
       - deploy/secrets/production.enc.yaml
       - deploy/secrets/observability.enc.yaml
+      - configs/observability/**
 
 permissions:
   contents: read
@@ -71,5 +72,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Coolify follows main; refuse dispatch of a stale revision.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_COMMIT"
+          bash scripts/deploy-production.sh
+      - name: Deploy approved Observability revision
+        if: ${{ vars.COOLIFY_OBSERVABILITY_RESOURCE_UUID != '' }}
+        env:
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_RESOURCE_UUID: ${{ vars.COOLIFY_OBSERVABILITY_RESOURCE_UUID }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          EXPECTED_COMMIT: ${{ github.sha }}
+          SKIP_CORE_READY_CHECK: 'true'
+          GH_TOKEN: ${{ github.token }}
+        run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_COMMIT"
           bash scripts/deploy-production.sh
