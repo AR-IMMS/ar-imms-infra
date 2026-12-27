@@ -30,6 +30,10 @@ COMPOSE_FILES = (
 CORE_RESTATE = {
     'IncidentInvestigationIngress': True,
     'IncidentInvestigationWorkflow': False,
+    'SchedulingOrchestrationIngress': True,
+    'MaintenanceWindowWorkflow': False,
+    'PmScheduleWorkflow': False,
+    'ProactiveSchedulingScanWorkflow': False,
 }
 
 EXPECTED_RUNNING_SERVICES = {
@@ -43,6 +47,9 @@ EXPECTED_RUNNING_SERVICES = {
     'fleet-manager',
     'core-backend',
     'otlp-ingress',
+    'sre-agent',
+    'minio',
+    'qdrant',
     'zammad-postgres',
     'zammad-redis',
     'zammad-memcached',
@@ -367,9 +374,9 @@ def _run_ticket_stack(root, bootstrap_mod, pki_password_file=None):
 
         compose(root, 'config', '--quiet')
         _seed_zammad(root, ticket_env)
-        compose(root, 'up', '-d', '--wait', '--wait-timeout', '180', 'mongodb', 'nats', 'restate', 'otel-gateway', 'prometheus', 'tempo', 'grafana')
+        compose(root, 'up', '-d', '--wait', '--wait-timeout', '180', 'mongodb', 'nats', 'restate', 'otel-gateway', 'prometheus', 'tempo', 'grafana', 'minio', 'qdrant')
         _restate_identity(root, core)
-        compose(root, 'build', 'core-backend', 'fleet-manager')
+        compose(root, 'build', 'core-backend', 'fleet-manager', 'sre-agent')
         build_ingress(root, settings, 'ar-imms-local/otlp-ingress:slice02')
         compose(root, 'up', '-d', 'fleet-manager')
         for command in ('dist/app/commands/migrate-mongodb.js', 'dist/modules/iam/scripts/seed-initial-admin.js'):
@@ -386,7 +393,7 @@ def _run_ticket_stack(root, bootstrap_mod, pki_password_file=None):
                 '-e',
                 f"require('./{command}')",
             )
-        compose(root, 'up', '-d', '--wait', '--wait-timeout', '180', 'core-backend', 'otlp-ingress')
+        compose(root, 'up', '-d', '--wait', '--wait-timeout', '180', 'core-backend', 'otlp-ingress', 'sre-agent')
         admin = 'http://127.0.0.1:' + settings['RESTATE_ADMIN_HOST_PORT']
         expected_core_restate = _register_core_restate(admin)
         _smoke(root, settings, expected_core_restate)

@@ -125,7 +125,14 @@ def start(root, settings, core, fleet):
                 'core-backend','-e',f"require('./{command}')")
     compose(root,'up','-d','--wait','--wait-timeout','180','core-backend','otlp-ingress','sre-agent')
     admin='http://127.0.0.1:'+settings['RESTATE_ADMIN_HOST_PORT']
-    register(admin,'http://core-backend:9080',{'IncidentInvestigationIngress':True,'IncidentInvestigationWorkflow':False})
+    register(admin,'http://core-backend:9080',{
+        'IncidentInvestigationIngress':True,
+        'IncidentInvestigationWorkflow':False,
+        'SchedulingOrchestrationIngress':True,
+        'MaintenanceWindowWorkflow':False,
+        'PmScheduleWorkflow':False,
+        'ProactiveSchedulingScanWorkflow':False,
+    })
     smoke(root,settings)
 
 
@@ -151,7 +158,14 @@ def smoke(root, settings):
     if not expected.issubset(running):
         raise BootstrapError('Normal stack service inventory differs from expected running services')
     admin='http://127.0.0.1:'+settings['RESTATE_ADMIN_HOST_PORT']
-    for name,visibility in {'IncidentInvestigationIngress':True,'IncidentInvestigationWorkflow':False}.items():
+    for name,visibility in {
+        'IncidentInvestigationIngress':True,
+        'IncidentInvestigationWorkflow':False,
+        'SchedulingOrchestrationIngress':True,
+        'MaintenanceWindowWorkflow':False,
+        'PmScheduleWorkflow':False,
+        'ProactiveSchedulingScanWorkflow':False,
+    }.items():
         service=request(admin+'/services/'+name)
         if service.get('public') is not visibility:
             raise BootstrapError(f'Incorrect visibility for {name}')
