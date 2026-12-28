@@ -103,6 +103,8 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_API_BASE_URL: ${TELEGRAM_API_BASE_URL:-https://api.telegram.org}
       METRICS_SCRAPE_TOKEN: ${METRICS_SCRAPE_TOKEN:-}
+      SECRET_PROVIDER_DRIVER: ${SECRET_PROVIDER_DRIVER:-env}
+      SECRET_FILES_DIR: ${SECRET_FILES_DIR:-}
     depends_on:
       mongodb: {condition: service_healthy}
       nats: {condition: service_healthy}
