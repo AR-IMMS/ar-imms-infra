@@ -199,6 +199,17 @@ class RunR2CompactionTests(unittest.TestCase):
         self.assertIn("- **Deleted part files:** 2", md_text)
         self.assertIn("- **Net saved MB:** 2.00 MB", md_text)
 
+    def test_parse_compaction_json_ignores_duckdb_progress_bar(self):
+        noisy_stdout = (
+            "  0% |                                        | (~16.5 minutes remaining)\r"
+            " 50% |####################                    | (~0.2 minutes remaining)\n"
+            + json.dumps([{"signal": "metrics", "dt": "2026-12-27", "skipped": True}], indent=2)
+            + "\n"
+        )
+        parsed = MODULE.parse_compaction_json(noisy_stdout)
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0]["dt"], "2026-12-27")
+
     def test_main_end_to_end_with_mocked_subprocess_and_step_summary(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
