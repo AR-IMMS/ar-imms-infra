@@ -111,7 +111,7 @@ After both SDK hosts start, register through the **private** Restate Admin API (
 
 | Deployment URI | Expected services (public flag) |
 |---|---|
-| `http://core-backend:9080` | `FleetEnrollmentEvents` (false), `AgentUnlinkWorkflow` (false), `FleetEnrollmentEventIngress` (true), `FleetOperationSubmission` (true) |
+| `http://core-backend:9080` | `IncidentInvestigationIngress` (true), `IncidentInvestigationWorkflow` (false), `SchedulingOrchestrationIngress` (true), `MaintenanceWindowWorkflow` (false), `PmScheduleWorkflow` (false), `ProactiveSchedulingScanWorkflow` (false) |
 
 For each URI, POST `/deployments` with `{"uri":"<URI>","dry_run":true,"force":true}` and verify service names and visibility. Check `/services/<name>` before registering. If all are missing, POST `/deployments` with `{"uri":"<URI>"}` only. If all exist, verify URI and handler sets match; if partial or incompatible, stop and reconcile explicitly. Never force actual registration or remove existing Restate data. Public service flags refer to Restate's internal ingress, not internet exposure.
 
