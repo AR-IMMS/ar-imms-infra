@@ -98,6 +98,11 @@ services:
       GRAFANA_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
       GRAFANA_API_TOKEN: ${GRAFANA_API_TOKEN:-}
+      IAM_RATE_LIMITER_DRIVER: ${IAM_RATE_LIMITER_DRIVER:-mongo}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_API_BASE_URL: ${TELEGRAM_API_BASE_URL:-https://api.telegram.org}
+      METRICS_SCRAPE_TOKEN: ${METRICS_SCRAPE_TOKEN:-}
     depends_on:
       mongodb: {condition: service_healthy}
       nats: {condition: service_healthy}
