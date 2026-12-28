@@ -183,7 +183,7 @@ def frontend_smoke(settings):
     if auth.get('must_change_password'):
         raise BootstrapError('Change the initial password using Core IAM, then rerun --verify-only --frontend-smoke')
     token=auth['access_token']
-    for path in ('fleet/installations?limit=1','fleet/bindings?limit=1'):
+    for path in ('fleet/agents?limit=1','fleet/asset-associations?limit=1'):
         result=request(base+'/'+path,token=token)
         if not isinstance(result.get('data'),list) or result.get('pagination',{}).get('type')!='cursor':
             raise BootstrapError('Unexpected Fleet API envelope: '+path)

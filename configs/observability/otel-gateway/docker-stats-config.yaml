@@ -1,0 +1,28 @@
+receivers:
+  docker_stats:
+    endpoint: unix:///var/run/docker.sock
+    collection_interval: 30s
+
+processors:
+  memory_limiter:
+    check_interval: 5s
+    limit_mib: 256
+    spike_limit_mib: 64
+  resourcedetection:
+    detectors: [system, env]
+    override: false
+  batch:
+    timeout: 5s
+
+exporters:
+  otlp_http:
+    endpoint: http://otel-gateway:4318
+    tls:
+      insecure: true
+
+service:
+  pipelines:
+    metrics:
+      receivers: [docker_stats]
+      processors: [memory_limiter, resourcedetection, batch]
+      exporters: [otlp_http]
