@@ -1,0 +1,95 @@
+name: Compact telemetry R2 Parquet
+
+on:
+  schedule:
+    # 00:30 UTC (07:30 +07:00) daily, 30m after UTC day rollover so trailing 10m flushes finish first
+    - cron: '30 0 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry-run only (list candidate partitions without writing or deleting)'
+        type: boolean
+        default: false
+      allow_today:
+        description: 'Allow compacting today open UTC partition'
+        type: boolean
+        default: false
+      signals:
+        description: 'Telemetry signals to compact'
+        type: choice
+        options:
+          - metrics,logs
+          - metrics
+          - logs
+        default: metrics,logs
+      dates:
+        description: 'Optional comma-separated UTC dates (YYYY-MM-DD); empty = all closed UTC days'
+        type: string
+        default: ''
+      min_files:
+        description: 'Minimum Parquet files per partition before compacting'
+        type: string
+        default: '2'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ar-imms-r2-compaction
+  cancel-in-progress: false
+
+jobs:
+  compact:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - name: Checkout infra repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Checkout data-platform repository
+        uses: actions/checkout@v4
+        with:
+          repository: AR-IMMS/ar-imms-data-platform
+          ref: main
+          path: data-platform
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sync minimal Python dependencies for compaction
+        working-directory: data-platform
+        run: uv sync --python 3.11 --no-dev
+
+      - name: Run R2 Parquet compaction
+        env:
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+          COMPACT_DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+          COMPACT_ALLOW_TODAY: ${{ inputs.allow_today == true && 'true' || 'false' }}
+          COMPACT_SIGNALS: ${{ inputs.signals || 'metrics,logs' }}
+          COMPACT_DATES: ${{ inputs.dates || '' }}
+          COMPACT_MIN_FILES: ${{ inputs.min_files || '2' }}
+        run: |
+          set -euo pipefail
+          if [ ! -f deploy/secrets/production.enc.yaml ]; then
+            echo "ERROR: deploy/secrets/production.enc.yaml is missing." >&2
+            exit 1
+          fi
+          if [ -z "${SOPS_AGE_KEY:-}" ]; then
+            echo "ERROR: SOPS_AGE_KEY secret is not configured in production environment." >&2
+            exit 1
+          fi
+          SOPS_VERSION=v3.13.3
+          trap 'rm -f "/tmp/sops-${SOPS_VERSION}.linux.amd64" "/tmp/sops-${SOPS_VERSION}.checksums.txt"' EXIT
+          curl -fsSL -o "/tmp/sops-${SOPS_VERSION}.linux.amd64" "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.amd64"
+          curl -fsSL -o "/tmp/sops-${SOPS_VERSION}.checksums.txt" "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.checksums.txt"
+          (cd /tmp && grep "sops-${SOPS_VERSION}.linux.amd64" "sops-${SOPS_VERSION}.checksums.txt" | sha256sum -c -)
+          chmod +x "/tmp/sops-${SOPS_VERSION}.linux.amd64"
+          "/tmp/sops-${SOPS_VERSION}.linux.amd64" -d --output-type json deploy/secrets/production.enc.yaml \
+            | python3 scripts/run-r2-compaction.py --stdin --data-platform-dir data-platform
