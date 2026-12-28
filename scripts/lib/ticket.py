@@ -8,6 +8,7 @@ import ssl
 from pathlib import Path
 
 from deployment import build_ingress, normal_project, register, request, wait
+from grafana_alerting import seed_grafana_alert_rules
 from environment import (
     BootstrapError,
     ignored,
@@ -396,6 +397,7 @@ def _run_ticket_stack(root, bootstrap_mod, pki_password_file=None):
         compose(root, 'up', '-d', '--wait', '--wait-timeout', '180', 'core-backend', 'otlp-ingress', 'sre-agent')
         admin = 'http://127.0.0.1:' + settings['RESTATE_ADMIN_HOST_PORT']
         expected_core_restate = _register_core_restate(admin)
+        seed_grafana_alert_rules(root, settings)
         _smoke(root, settings, expected_core_restate)
         print('READY: Core + Ticket http://localhost:' + settings['CORE_API_HOST_PORT'] + '/api/docs')
         print('Initial credential (fresh deployment only): deploy/env/core.env; change password on first login.')

@@ -133,6 +133,8 @@ def start(root, settings, core, fleet):
         'PmScheduleWorkflow':False,
         'ProactiveSchedulingScanWorkflow':False,
     })
+    from grafana_alerting import seed_grafana_alert_rules
+    seed_grafana_alert_rules(root, settings)
     smoke(root,settings)
 
 
