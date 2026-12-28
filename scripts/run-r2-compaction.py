@@ -250,6 +250,36 @@ def render_summary(results: list[dict[str, Any]], *, dry_run: bool) -> tuple[str
     return "\n".join(stdout_lines), "\n".join(md_lines)
 
 
+def parse_compaction_json(stdout: str) -> list[dict[str, Any]]:
+    """Parse the JSON list emitted by storage.compaction, ignoring any DuckDB progress-bar stdout."""
+    text = stdout.strip()
+    if not text:
+        raise ValueError("Empty stdout from storage.compaction")
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, list):
+            return parsed
+    except json.JSONDecodeError:
+        pass
+
+    decoder = json.JSONDecoder()
+    search_from = 0
+    while True:
+        idx = text.find("[", search_from)
+        if idx == -1:
+            break
+        try:
+            parsed, end_idx = decoder.raw_decode(text, idx)
+        except json.JSONDecodeError:
+            search_from = idx + 1
+            continue
+        if isinstance(parsed, list) and not text[end_idx:].strip():
+            return parsed
+        search_from = idx + 1
+
+    raise ValueError("Expected JSON list output from storage.compaction")
+
+
 def _parse_bool_env(raw: str | None) -> bool:
     return (raw or "").strip().lower() == "true"
 
@@ -315,10 +345,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return proc.returncode
 
     try:
-        results = json.loads(proc.stdout)
-        if not isinstance(results, list):
-            raise ValueError("Expected JSON list output from storage.compaction")
-    except (json.JSONDecodeError, ValueError) as exc:
+        results = parse_compaction_json(proc.stdout)
+    except ValueError as exc:
         print(f"error: failed to parse compaction JSON output: {exc}", file=sys.stderr)
         if proc.stdout.strip():
             print(proc.stdout.strip(), file=sys.stderr)
