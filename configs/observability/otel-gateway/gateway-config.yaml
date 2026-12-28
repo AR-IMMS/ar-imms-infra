@@ -41,7 +41,7 @@ processors:
     timeout: 5s
 
 exporters:
-  prometheusremotewrite:
+  prometheus_remote_write:
     endpoint: http://prometheus:9090/api/v1/write
     resource_to_telemetry_conversion:
       enabled: true
@@ -80,7 +80,7 @@ service:
         - memory_limiter
         - resource/managed
         - batch
-      exporters: [prometheusremotewrite, otlp_http/dp_nats]
+      exporters: [prometheus_remote_write, otlp_http/dp_nats]
 
     metrics/platform:
       receivers: [otlp/platform]
@@ -88,7 +88,7 @@ service:
         - memory_limiter
         - resource/platform
         - batch
-      exporters: [prometheusremotewrite]
+      exporters: [prometheus_remote_write]
 
     traces/managed:
       receivers: [otlp/managed]
