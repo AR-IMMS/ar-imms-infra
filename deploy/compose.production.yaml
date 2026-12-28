@@ -175,6 +175,7 @@ services:
       OTLP_INGRESS_FLEET_CLIENT_CERT_FILE: /run/otlp-ingress/fleet-client.crt
       OTLP_INGRESS_FLEET_CLIENT_KEY_FILE: /run/otlp-ingress/fleet-client.key
       OTLP_INGRESS_GATEWAY_ORIGIN: ${OTLP_INGRESS_GATEWAY_ORIGIN:?Set OTLP_INGRESS_GATEWAY_ORIGIN}
+      OTLP_INGRESS_NATS_URL: nats://nats:4222
     volumes:
       - type: bind
         source: /opt/ar-imms/pki/ingress/server.crt
@@ -202,6 +203,7 @@ services:
         read_only: true
         bind: {create_host_path: false}
     depends_on:
+      nats: {condition: service_healthy}
       fleet-manager: {condition: service_started}
   core-init:
     image: *core-image
@@ -510,7 +512,8 @@ services:
       FLEET_BOOTSTRAP_OPAMP_ENDPOINT: ${FLEET_OPAMP_ENDPOINT:-}
       FLEET_BOOTSTRAP_OTLP_ENDPOINT: ${FLEET_BOOTSTRAP_OTLP_ENDPOINT:-}
       FLEET_BOOTSTRAP_CORE_ORIGIN: ${FLEET_BOOTSTRAP_CORE_ORIGIN:-}
-      FLEET_BOOTSTRAP_AGENT_VERSION: ${FLEET_BOOTSTRAP_AGENT_VERSION:-v0.2.1}
+      FLEET_BOOTSTRAP_AGENT_VERSION: ${FLEET_BOOTSTRAP_AGENT_VERSION:-v0.2.3}
+      FLEET_BOOTSTRAP_ARTIFACT_BASE_URL: ${FLEET_BOOTSTRAP_ARTIFACT_BASE_URL:-}
     volumes:
       - type: bind
         source: /opt/ar-imms/pki/core/client.crt
