@@ -1,0 +1,66 @@
+name: E2E Agent Lifecycle Hardening
+
+on:
+  workflow_dispatch:
+    inputs:
+      core_base_url:
+        description: "Core backend API base URL"
+        required: false
+        default: "http://127.0.0.1:18080/api/v1"
+      fleet_origin:
+        description: "Fleet Manager HTTPS origin"
+        required: false
+        default: "https://127.0.0.1:28081"
+      otlp_metrics_url:
+        description: "OTLP ingress HTTPS /v1/metrics URL"
+        required: false
+        default: "https://127.0.0.1:14319/v1/metrics"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-lifecycle:
+    name: Run P0-P2 Agent Lifecycle E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      E2E_ADMIN_EMAIL: ${{ secrets.E2E_ADMIN_EMAIL }}
+      E2E_ADMIN_PASSWORD: ${{ secrets.E2E_ADMIN_PASSWORD }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate script syntax
+        shell: pwsh
+        run: |
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile(
+            "scripts/e2e-agent-lifecycle.ps1",
+            [ref]$null,
+            [ref]$errors
+          )
+          if ($errors -and $errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+          Write-Host "PowerShell syntax OK"
+
+      - name: Execute lifecycle suite (when credentials configured)
+        if: ${{ env.E2E_ADMIN_EMAIL != '' && env.E2E_ADMIN_PASSWORD != '' }}
+        shell: pwsh
+        run: |
+          ./scripts/e2e-agent-lifecycle.ps1 `
+            -CoreBaseUrl "${{ inputs.core_base_url }}" `
+            -FleetOrigin "${{ inputs.fleet_origin }}" `
+            -FleetHealthUrl "${{ inputs.fleet_origin }}/health/ready" `
+            -OtlpMetricsUrl "${{ inputs.otlp_metrics_url }}" `
+            -LogDir "${{ runner.temp }}/e2e-logs"
+
+      - name: Upload E2E logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-agent-lifecycle-logs
+          path: ${{ runner.temp }}/e2e-logs
+          if-no-files-found: ignore
