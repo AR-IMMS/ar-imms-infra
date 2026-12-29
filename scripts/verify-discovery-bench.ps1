@@ -13,14 +13,13 @@ if ($LASTEXITCODE -ne 0) {
     throw "docker compose config validation failed"
 }
 
-Write-Host "Starting discovery bench stack..."
-docker compose -f $ComposeFile up -d
+Write-Host "Starting discovery bench stack (waiting for healthchecks)..."
+docker compose -f $ComposeFile up -d --wait
 if ($LASTEXITCODE -ne 0) {
     throw "Failed to start discovery bench stack"
 }
 
 try {
-    Start-Sleep -Seconds 3
     docker compose -f $ComposeFile ps
     if (Test-Path $AgentRoot) {
         Write-Host "Running telemetry-agent discovery tests..."
