@@ -1,5 +1,5 @@
 # Backend-first Coolify deployment. Standalone; do not merge with local Compose.
-x-core-image: &core-image ghcr.io/ar-imms/core-backend@sha256:13821efddcd190ed9cf1af6fbf540378e14fd9279e6be02576fd68e750135e2b
+x-core-image: &core-image ghcr.io/ar-imms/core-backend@sha256:5f2dae996c609430acd894d7876f84c74c948ad7b8ef08f44661525fa83a364d
 x-core-env: &core-env
   NODE_ENV: production
   APP_PORT: '8080'
@@ -45,8 +45,8 @@ x-core-tls: &core-tls
     target: /run/fleet/tls/fleet-ca.crt
     read_only: true
     bind: {create_host_path: false}
-x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:e90e84930477b1c02d70cf1c254a99f30f7149e45160f24cd2443fcc222af1a8
-x-otlp-ingress-image: &otlp-ingress-image ghcr.io/ar-imms/otlp-ingress@sha256:f7cead394016134aa111f1e7baf5c9d810370afd7fb55f92e740144c06dfa2b3
+x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:11df2709a5c48d2a23298076dd3073b677bbd0f62e0ef4aba5c3ba9888e858e1
+x-otlp-ingress-image: &otlp-ingress-image ghcr.io/ar-imms/otlp-ingress@sha256:88599ce99f1dc1a846c89e4ea1ef391015a6f16d8a051cba40d13dce454e26cc
 x-telemetry-sink-image: &telemetry-sink-image ghcr.io/ar-imms/telemetry-sink@sha256:bccbf1f5e2ac899cd68a2131dc09aeb18c99ec38cc380be4ea2685be188ca03d
 services:
   nats:
