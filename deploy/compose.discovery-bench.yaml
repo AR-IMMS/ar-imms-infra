@@ -31,7 +31,7 @@ services:
     image: mongo:7
     container_name: discovery-bench-mongo
     ports:
-      - "127.0.0.1:27018:27017"
+      - "127.0.0.1:27019:27017"
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 5s
