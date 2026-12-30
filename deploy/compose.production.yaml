@@ -1,5 +1,5 @@
 # Backend-first Coolify deployment. Standalone; do not merge with local Compose.
-x-core-image: &core-image ghcr.io/ar-imms/core-backend@sha256:c71ed69510b2598f3419edfb37557d3791da235c15e841a931d7b8e9a64a47ef
+x-core-image: &core-image ghcr.io/ar-imms/core-backend@sha256:5f2dae996c609430acd894d7876f84c74c948ad7b8ef08f44661525fa83a364d
 x-core-env: &core-env
   NODE_ENV: production
   APP_PORT: '8080'
@@ -45,8 +45,8 @@ x-core-tls: &core-tls
     target: /run/fleet/tls/fleet-ca.crt
     read_only: true
     bind: {create_host_path: false}
-x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:61e1432a60f7969677c04c85a856484822f8ce6cfa3acf3fc444f906f2e8f2f1
-x-otlp-ingress-image: &otlp-ingress-image ghcr.io/ar-imms/otlp-ingress@sha256:2ee9e29f932a347d9fcf84376a464d0fdd514e181e1ab258dc636b97346bc4ba
+x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:11df2709a5c48d2a23298076dd3073b677bbd0f62e0ef4aba5c3ba9888e858e1
+x-otlp-ingress-image: &otlp-ingress-image ghcr.io/ar-imms/otlp-ingress@sha256:88599ce99f1dc1a846c89e4ea1ef391015a6f16d8a051cba40d13dce454e26cc
 x-telemetry-sink-image: &telemetry-sink-image ghcr.io/ar-imms/telemetry-sink@sha256:bccbf1f5e2ac899cd68a2131dc09aeb18c99ec38cc380be4ea2685be188ca03d
 services:
   nats:
@@ -512,13 +512,15 @@ services:
       FLEET_BOOTSTRAP_OPAMP_ENDPOINT: ${FLEET_OPAMP_ENDPOINT:-}
       FLEET_BOOTSTRAP_OTLP_ENDPOINT: ${FLEET_BOOTSTRAP_OTLP_ENDPOINT:-}
       FLEET_BOOTSTRAP_CORE_ORIGIN: ${FLEET_BOOTSTRAP_CORE_ORIGIN:-}
-      FLEET_BOOTSTRAP_AGENT_VERSION: ${FLEET_BOOTSTRAP_AGENT_VERSION:-v0.2.3}
+      FLEET_BOOTSTRAP_AGENT_VERSION: ${FLEET_BOOTSTRAP_AGENT_VERSION:-v0.2.5}
       FLEET_BOOTSTRAP_ARTIFACT_BASE_URL: ${FLEET_BOOTSTRAP_ARTIFACT_BASE_URL:-}
       IAM_RATE_LIMITER_DRIVER: ${IAM_RATE_LIMITER_DRIVER:-mongo}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_API_BASE_URL: ${TELEGRAM_API_BASE_URL:-https://api.telegram.org}
       METRICS_SCRAPE_TOKEN: ${METRICS_SCRAPE_TOKEN:-}
+      SECRET_PROVIDER_DRIVER: ${SECRET_PROVIDER_DRIVER:-env}
+      SECRET_FILES_DIR: ${SECRET_FILES_DIR:-}
     volumes:
       - type: bind
         source: /opt/ar-imms/pki/core/client.crt
