@@ -213,6 +213,7 @@ services:
       <<: *core-env
       RESTATE_HOST_ENABLED: 'false'
       TICKET_API_ENABLED: 'false'
+      INCIDENT_AUTO_INVESTIGATION_ENABLED: 'false'
       IAM_BOOTSTRAP_USER_ID: ${IAM_BOOTSTRAP_USER_ID:-00000000-0000-4000-8000-000000000001}
       IAM_BOOTSTRAP_USERNAME: ${IAM_BOOTSTRAP_USERNAME:-it-admin}
       IAM_BOOTSTRAP_EMAIL: ${IAM_BOOTSTRAP_EMAIL:?Set IAM_BOOTSTRAP_EMAIL}
@@ -230,6 +231,7 @@ services:
 
         env.RESTATE_HOST_ENABLED = 'false';
         env.TICKET_API_ENABLED = 'false';
+        env.INCIDENT_AUTO_INVESTIGATION_ENABLED = 'false';
 
         for (const script of [
           'dist/app/commands/migrate-mongodb.js',
