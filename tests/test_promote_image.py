@@ -16,14 +16,17 @@ SPEC.loader.exec_module(MODULE)
 
 CORE = "sha256:" + "a" * 64
 FLEET = "sha256:" + "b" * 64
+SRE_AGENT = "sha256:" + "e" * 64
 NEW = "sha256:" + "c" * 64
 COMPOSE = (
     f"x-core-image: &core-image ghcr.io/ar-imms/core-backend@{CORE}\n"
     "x-core-env: &core-env\n  NODE_ENV: production\n"
     f"x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@{FLEET}\n"
+    f"x-sre-agent-image: &sre-agent-image ghcr.io/ar-imms/sre-agent@{SRE_AGENT}\n"
     "services:\n  core-backend:\n    image: *core-image\n"
     "  core-init:\n    image: *core-image\n"
     "  fleet-manager:\n    image: *fleet-image\n"
+    "  sre-agent:\n    image: *sre-agent-image\n"
 )
 
 
@@ -33,6 +36,9 @@ class PromotionTests(unittest.TestCase):
 
     def test_fleet_only(self):
         self.assertEqual(MODULE.replace_pin(COMPOSE, "fleet-manager", NEW), COMPOSE.replace(FLEET, NEW))
+
+    def test_sre_agent_only(self):
+        self.assertEqual(MODULE.replace_pin(COMPOSE, "sre-agent", NEW), COMPOSE.replace(SRE_AGENT, NEW))
 
     def test_noop(self):
         self.assertEqual(MODULE.replace_pin(COMPOSE, "core-backend", CORE), COMPOSE)
@@ -81,7 +87,7 @@ class PromotionTests(unittest.TestCase):
             return result, path.read_text(encoding="utf-8")
 
     def test_cli_success(self):
-        for service, digest in (("core-backend", CORE), ("fleet-manager", FLEET)):
+        for service, digest in (("core-backend", CORE), ("fleet-manager", FLEET), ("sre-agent", SRE_AGENT)):
             for ref in ("refs/heads/main", "refs/heads/dev"):
                 with self.subTest(service=service, ref=ref):
                     result, updated = self.run_event(SERVICE=service, SOURCE_REF=ref)
