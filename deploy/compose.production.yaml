@@ -48,7 +48,7 @@ x-core-tls: &core-tls
 x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:3ba92f88c6e61036b90fda339f87d873327cc90eb74f36395eba98f3d3dccc6a
 x-otlp-ingress-image: &otlp-ingress-image ghcr.io/ar-imms/otlp-ingress@sha256:88599ce99f1dc1a846c89e4ea1ef391015a6f16d8a051cba40d13dce454e26cc
 x-telemetry-sink-image: &telemetry-sink-image ghcr.io/ar-imms/telemetry-sink@sha256:bccbf1f5e2ac899cd68a2131dc09aeb18c99ec38cc380be4ea2685be188ca03d
-x-sre-agent-image: &sre-agent-image ghcr.io/ar-imms/sre-agent@sha256:13862bcd4bcc587eae0cdb28ea0c1d17621d7642fe4b60a51b972003c6311a73
+x-sre-agent-image: &sre-agent-image ghcr.io/ar-imms/sre-agent@sha256:0cecc5f806165053c16cfad7296f6c621eaffb6eaef7b807d148db2cdb01125b
 services:
   nats:
     image: ${NATS_IMAGE:-nats:2.11-alpine}
