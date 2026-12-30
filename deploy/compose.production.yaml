@@ -594,9 +594,9 @@ services:
       MONITORING_SRE_AGENT_TOKEN: ${MONITORING_SRE_AGENT_TOKEN:?Set MONITORING_SRE_AGENT_TOKEN}
       CORE_CALLBACK_BASE_URL: http://core-backend:8080
       CORE_BACKEND_URL: http://core-backend:8080
-      PROMETHEUS_URL: http://prometheus:9090
-      LOKI_URL: http://loki:3100
-      TEMPO_URL: http://tempo:3200
+      PROMETHEUS_URL: ${PROMETHEUS_URL:-http://prometheus:9090}
+      LOKI_URL: ${LOKI_URL:-http://loki:3100}
+      TEMPO_URL: ${TEMPO_URL:-http://tempo:3200}
       PROMQL_CATALOG_PATH: /app/definitions/metrics/promql_catalog.yaml
       QDRANT_URL: http://qdrant:6333
       QDRANT_AUTO_SEED_RUNBOOKS: 'true'
