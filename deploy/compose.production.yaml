@@ -48,6 +48,7 @@ x-core-tls: &core-tls
 x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:3ba92f88c6e61036b90fda339f87d873327cc90eb74f36395eba98f3d3dccc6a
 x-otlp-ingress-image: &otlp-ingress-image ghcr.io/ar-imms/otlp-ingress@sha256:88599ce99f1dc1a846c89e4ea1ef391015a6f16d8a051cba40d13dce454e26cc
 x-telemetry-sink-image: &telemetry-sink-image ghcr.io/ar-imms/telemetry-sink@sha256:bccbf1f5e2ac899cd68a2131dc09aeb18c99ec38cc380be4ea2685be188ca03d
+x-sre-agent-image: &sre-agent-image ghcr.io/ar-imms/sre-agent@sha256:189ca2316f0112c1bf2856459adb40d7b7bdaaa6b4cc9f042f7c52ff1f9b4605
 services:
   nats:
     image: ${NATS_IMAGE:-nats:2.11-alpine}
@@ -521,6 +522,15 @@ services:
       METRICS_SCRAPE_TOKEN: ${METRICS_SCRAPE_TOKEN:-}
       SECRET_PROVIDER_DRIVER: ${SECRET_PROVIDER_DRIVER:-env}
       SECRET_FILES_DIR: ${SECRET_FILES_DIR:-}
+      # AI SRE & Scheduling Agent integration
+      INCIDENT_AUTO_INVESTIGATION_ENABLED: ${INCIDENT_AUTO_INVESTIGATION_ENABLED:-true}
+      SRE_AGENT_BASE_URL: http://sre-agent:8090
+      CORE_CALLBACK_BASE_URL: http://core-backend:8080
+      SRE_AGENT_DISPATCH_TOKEN: ${SRE_AGENT_DISPATCH_TOKEN:?Set SRE_AGENT_DISPATCH_TOKEN}
+      MONITORING_SRE_AGENT_TOKEN: ${MONITORING_SRE_AGENT_TOKEN:?Set MONITORING_SRE_AGENT_TOKEN}
+      INCIDENT_INVESTIGATION_SUBMISSION_KEY: ${INCIDENT_INVESTIGATION_SUBMISSION_KEY:?Set INCIDENT_INVESTIGATION_SUBMISSION_KEY}
+      SCHEDULING_AGENT_URL: http://sre-agent:8090
+      SCHEDULING_AGENT_CALLBACK_BASE_URL: http://core-backend:8080
     volumes:
       - type: bind
         source: /opt/ar-imms/pki/core/client.crt
@@ -557,6 +567,67 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+  qdrant:
+    image: qdrant/qdrant:v1.16.3
+    restart: unless-stopped
+    mem_limit: 512m
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      test: ['CMD-SHELL', 'bash -c ''exec 3<>/dev/tcp/127.0.0.1/6333 && printf "GET /readyz HTTP/1.0\r\n\r\n" >&3 && grep -q "200" <&3''']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+  sre-agent:
+    image: *sre-agent-image
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    mem_limit: 768m
+    environment:
+      SRE_AGENT_HOST: 0.0.0.0
+      SRE_AGENT_PORT: '8090'
+      SRE_AGENT_DISPATCH_TOKEN: ${SRE_AGENT_DISPATCH_TOKEN:?Set SRE_AGENT_DISPATCH_TOKEN}
+      MONITORING_SRE_AGENT_TOKEN: ${MONITORING_SRE_AGENT_TOKEN:?Set MONITORING_SRE_AGENT_TOKEN}
+      CORE_CALLBACK_BASE_URL: http://core-backend:8080
+      CORE_BACKEND_URL: http://core-backend:8080
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      TEMPO_URL: http://tempo:3200
+      PROMQL_CATALOG_PATH: /app/definitions/metrics/promql_catalog.yaml
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_AUTO_SEED_RUNBOOKS: 'true'
+      QDRANT_SEED_RUNBOOKS_DIR: /app/definitions/runbooks
+      NATS_URL: nats://nats:4222
+      MONGODB_URI: ${CORE_MONGODB_URI:?Set CORE_MONGODB_URI}
+      MONGODB_DB_NAME: ar_imms_core
+      DP_DATA_ROOT: /tmp/arimms-snapshots
+      # Flexible LLM provider (switch via SOPS env vars without code changes)
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      LLM_MODEL: ${LLM_MODEL:-gemini-2.5-flash}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-30}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-2048}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Flexible Embedder provider
+      EMBEDDER_PROVIDER: ${EMBEDDER_PROVIDER:-gemini_api}
+      EMBEDDER_MODEL: ${EMBEDDER_MODEL:-gemini-embedding-001}
+      EMBEDDER_BASE_URL: ${EMBEDDER_BASE_URL:-}
+      EMBEDDER_API_KEY: ${EMBEDDER_API_KEY:-}
+      EMBEDDER_ALLOW_HASH_FALLBACK: ${EMBEDDER_ALLOW_HASH_FALLBACK:-true}
+    depends_on:
+      nats: {condition: service_healthy}
+      qdrant: {condition: service_healthy}
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 networks:
   zammad-private:
     internal: true
@@ -568,3 +639,4 @@ volumes:
   zammad-storage: {}
   zammad-tmp: {}
   ticket-evidence: {}
+  qdrant-data: {}
