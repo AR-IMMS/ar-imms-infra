@@ -37,6 +37,10 @@ overrides:
       processor:
         span_metrics:
           dimensions:
+            - ar_imms.node_id
+            - node_id
+            - ar_imms.agent_id
+            - agent_id
             - host.name
             - os.type
             - http.method

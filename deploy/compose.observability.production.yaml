@@ -37,6 +37,9 @@ services:
       dockerfile_inline: |
         FROM ${GRAFANA_IMAGE:-grafana/grafana@sha256:121a7a9ece6dc10b969f1f96eed64b4f07dfac0d0b8abc070f7cb83bbde86f63}
         COPY grafana/provisioning /etc/grafana/provisioning
+        # Baseline alert rules are seeded idempotently via HTTP API (scripts/lib/grafana_alerting.py)
+        # with X-Disable-Provenance: true so rules remain editable from Core API and Grafana UI.
+        COPY grafana/seed-alerting /etc/grafana/seed-alerting
         COPY grafana/dashboards /etc/grafana/dashboards/ar-imms
         COPY grafana/coolify-dashboards.yaml /etc/grafana/provisioning/dashboards/ar-imms.yaml
     restart: unless-stopped

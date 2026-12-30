@@ -114,7 +114,7 @@ def build_ingress(root, settings, image):
 
 def start(root, settings, core, fleet):
     compose(root,'config','--quiet')
-    compose(root,'up','-d','--wait','--wait-timeout','180','mongodb','nats','restate','otel-gateway','prometheus','tempo','grafana')
+    compose(root,'up','-d','--wait','--wait-timeout','180','mongodb','nats','restate','otel-gateway','prometheus','tempo','grafana','minio','qdrant')
     restate_identity(root,core,fleet)
     compose(root,'build','core-backend','fleet-manager','sre-agent')
     build_ingress(root, settings, 'ar-imms-local/otlp-ingress:slice02')
@@ -125,7 +125,16 @@ def start(root, settings, core, fleet):
                 'core-backend','-e',f"require('./{command}')")
     compose(root,'up','-d','--wait','--wait-timeout','180','core-backend','otlp-ingress','sre-agent')
     admin='http://127.0.0.1:'+settings['RESTATE_ADMIN_HOST_PORT']
-    register(admin,'http://core-backend:9080',{'IncidentInvestigationIngress':True,'IncidentInvestigationWorkflow':False})
+    register(admin,'http://core-backend:9080',{
+        'IncidentInvestigationIngress':True,
+        'IncidentInvestigationWorkflow':False,
+        'SchedulingOrchestrationIngress':True,
+        'MaintenanceWindowWorkflow':False,
+        'PmScheduleWorkflow':False,
+        'ProactiveSchedulingScanWorkflow':False,
+    })
+    from grafana_alerting import seed_grafana_alert_rules
+    seed_grafana_alert_rules(root, settings)
     smoke(root,settings)
 
 
@@ -147,11 +156,18 @@ def smoke(root, settings):
     except ValueError:
         records=[json.loads(line) for line in rows.splitlines() if line.strip()]
     running={r['Service'] for r in records if r.get('State')=='running'}
-    expected={'mongodb','nats','restate','otel-gateway','prometheus','tempo','grafana','fleet-manager','core-backend','otlp-ingress'}
+    expected={'mongodb','nats','restate','otel-gateway','prometheus','tempo','grafana','fleet-manager','core-backend','otlp-ingress','sre-agent','minio','qdrant'}
     if not expected.issubset(running):
         raise BootstrapError('Normal stack service inventory differs from expected running services')
     admin='http://127.0.0.1:'+settings['RESTATE_ADMIN_HOST_PORT']
-    for name,visibility in {'IncidentInvestigationIngress':True,'IncidentInvestigationWorkflow':False}.items():
+    for name,visibility in {
+        'IncidentInvestigationIngress':True,
+        'IncidentInvestigationWorkflow':False,
+        'SchedulingOrchestrationIngress':True,
+        'MaintenanceWindowWorkflow':False,
+        'PmScheduleWorkflow':False,
+        'ProactiveSchedulingScanWorkflow':False,
+    }.items():
         service=request(admin+'/services/'+name)
         if service.get('public') is not visibility:
             raise BootstrapError(f'Incorrect visibility for {name}')
@@ -167,7 +183,7 @@ def frontend_smoke(settings):
     if auth.get('must_change_password'):
         raise BootstrapError('Change the initial password using Core IAM, then rerun --verify-only --frontend-smoke')
     token=auth['access_token']
-    for path in ('fleet/installations?limit=1','fleet/bindings?limit=1'):
+    for path in ('fleet/agents?limit=1','fleet/asset-associations?limit=1'):
         result=request(base+'/'+path,token=token)
         if not isinstance(result.get('data'),list) or result.get('pagination',{}).get('type')!='cursor':
             raise BootstrapError('Unexpected Fleet API envelope: '+path)

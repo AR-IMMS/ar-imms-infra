@@ -29,4 +29,8 @@ class UnlinkBootstrapTests(unittest.TestCase):
             self.assertEqual(core_reg, {
                 'IncidentInvestigationIngress': True,
                 'IncidentInvestigationWorkflow': False,
+                'SchedulingOrchestrationIngress': True,
+                'MaintenanceWindowWorkflow': False,
+                'PmScheduleWorkflow': False,
+                'ProactiveSchedulingScanWorkflow': False,
             })

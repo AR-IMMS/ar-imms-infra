@@ -41,10 +41,12 @@ processors:
     timeout: 5s
 
 exporters:
-  prometheus:
-    endpoint: 0.0.0.0:8889
+  prometheus_remote_write:
+    endpoint: http://prometheus:9090/api/v1/write
     resource_to_telemetry_conversion:
       enabled: true
+    tls:
+      insecure: true
 
   otlp_http/tempo:
     endpoint: http://tempo:4318
@@ -78,7 +80,7 @@ service:
         - memory_limiter
         - resource/managed
         - batch
-      exporters: [prometheus, otlp_http/dp_nats]
+      exporters: [prometheus_remote_write, otlp_http/dp_nats]
 
     metrics/platform:
       receivers: [otlp/platform]
@@ -86,7 +88,7 @@ service:
         - memory_limiter
         - resource/platform
         - batch
-      exporters: [prometheus]
+      exporters: [prometheus_remote_write]
 
     traces/managed:
       receivers: [otlp/managed]
