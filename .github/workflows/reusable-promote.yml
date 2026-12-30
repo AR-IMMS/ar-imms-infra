@@ -38,6 +38,7 @@ jobs:
             core-backend) expected_repo="ar-imms/core-backend" ;;
             fleet-manager) expected_repo="ar-imms/fleet-manager" ;;
             telemetry-sink) expected_repo="ar-imms/ar-imms-data-platform" ;;
+            sre-agent) expected_repo="ar-imms/ar-imms-data-platform" ;;
             *) echo "::error::Unsupported service"; exit 1 ;;
           esac
 

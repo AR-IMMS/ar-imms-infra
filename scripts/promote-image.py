@@ -17,6 +17,10 @@ SERVICES = {
         "anchor": "telemetry-sink-image",
         "repository": "ghcr.io/ar-imms/telemetry-sink",
     },
+    "sre-agent": {
+        "anchor": "sre-agent-image",
+        "repository": "ghcr.io/ar-imms/sre-agent",
+    },
 }
 
 
