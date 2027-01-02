@@ -621,6 +621,15 @@ services:
       EMBEDDER_BASE_URL: ${EMBEDDER_BASE_URL:-}
       EMBEDDER_API_KEY: ${EMBEDDER_API_KEY:-}
       EMBEDDER_ALLOW_HASH_FALLBACK: ${EMBEDDER_ALLOW_HASH_FALLBACK:-true}
+      # Pluggable read-only Web Search provider (duckduckgo | tavily | searxng | gemini_search | disabled)
+      WEB_SEARCH_PROVIDER: ${WEB_SEARCH_PROVIDER:-duckduckgo}
+      WEB_SEARCH_PROVIDERS: ${WEB_SEARCH_PROVIDERS:-}
+      WEB_SEARCH_CACHE_TTL_S: ${WEB_SEARCH_CACHE_TTL_S:-300}
+      WEB_SEARCH_COOLDOWN_S: ${WEB_SEARCH_COOLDOWN_S:-90}
+      WEB_SEARCH_TIMEOUT_S: ${WEB_SEARCH_TIMEOUT_S:-8}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      SEARXNG_BASE_URL: ${SEARXNG_BASE_URL:-}
+      GEMINI_SEARCH_MODEL: ${GEMINI_SEARCH_MODEL:-}
     depends_on:
       nats: {condition: service_healthy}
       qdrant: {condition: service_healthy}
