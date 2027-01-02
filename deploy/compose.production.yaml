@@ -45,7 +45,7 @@ x-core-tls: &core-tls
     target: /run/fleet/tls/fleet-ca.crt
     read_only: true
     bind: {create_host_path: false}
-x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:84e108c615fd9d383f515ff03c0a486dc4b2b93cb0a9a5eee5ef5b3112f0bf34
+x-fleet-image: &fleet-image ghcr.io/ar-imms/fleet-manager@sha256:3e03b74b5699c91b6e184079396dfc85fc077f86f7249adae5685314e53bc924
 x-otlp-ingress-image: &otlp-ingress-image ghcr.io/ar-imms/otlp-ingress@sha256:88599ce99f1dc1a846c89e4ea1ef391015a6f16d8a051cba40d13dce454e26cc
 x-telemetry-sink-image: &telemetry-sink-image ghcr.io/ar-imms/telemetry-sink@sha256:bccbf1f5e2ac899cd68a2131dc09aeb18c99ec38cc380be4ea2685be188ca03d
 x-sre-agent-image: &sre-agent-image ghcr.io/ar-imms/sre-agent@sha256:cf56691de687ef159699a1a5208e632a573d19ce81433bb63d479ac0bdaa540d
