@@ -172,6 +172,8 @@ services:
     environment:
       QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}
       NATS_URL: ${NATS_URL:-nats://nats:4222}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongodb:27017/?directConnection=true}
+      MONGODB_DB_NAME: ${MONGODB_DB_NAME:-ar_imms_core}
       SNAPSHOT_STORE_MODE: ${SNAPSHOT_STORE_MODE:-r2}
       R2_ENDPOINT: ${R2_ENDPOINT:-http://minio:9000}
       R2_BUCKET: ${R2_BUCKET:-ar-imms-snapshots}
