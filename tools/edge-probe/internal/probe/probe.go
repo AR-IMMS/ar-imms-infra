@@ -28,18 +28,32 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// buildResource attaches service identity, env-configured OTEL_RESOURCE_ATTRIBUTES,
+// and optional EDGE_NODE_ID / EDGE_HOST_NAME attributes for Tempo/Prometheus/Loki correlation.
+func buildResource(ctx context.Context, serviceName string) (*resource.Resource, error) {
+	attrs := []attribute.KeyValue{
+		semconv.ServiceName(serviceName),
+		semconv.ServiceVersion("0.1.0"),
+	}
+	if nodeID := strings.TrimSpace(os.Getenv("EDGE_NODE_ID")); nodeID != "" {
+		attrs = append(attrs, attribute.String("node_id", nodeID))
+	}
+	if hostName := strings.TrimSpace(os.Getenv("EDGE_HOST_NAME")); hostName != "" {
+		attrs = append(attrs, attribute.String("host.name", hostName))
+	}
+	return resource.New(ctx,
+		resource.WithFromEnv(),
+		resource.WithAttributes(attrs...),
+	)
+}
+
 // InitTracer configures an OTel TracerProvider exporting spans via OTLP/HTTP protobuf
 // to otlpEndpoint (e.g. "http://host.docker.internal:4318") with W3C TraceContext propagation.
 func InitTracer(ctx context.Context, serviceName, otlpEndpoint string) (*sdktrace.TracerProvider, error) {
 	if strings.TrimSpace(otlpEndpoint) == "" {
 		otlpEndpoint = "http://127.0.0.1:4318"
 	}
-	res, err := resource.New(ctx,
-		resource.WithAttributes(
-			semconv.ServiceName(serviceName),
-			semconv.ServiceVersion("0.1.0"),
-		),
-	)
+	res, err := buildResource(ctx, serviceName)
 	if err != nil {
 		return nil, fmt.Errorf("create resource: %w", err)
 	}
@@ -56,15 +70,86 @@ func InitTracer(ctx context.Context, serviceName, otlpEndpoint string) (*sdktrac
 	return tp, nil
 }
 
-// Logger writes structured JSON logs correlated with trace_id and span_id to stdout and a 0644 file.
+// OTLPLogConfig configures optional OTLP/HTTP JSON log shipping.
+type OTLPLogConfig struct {
+	Endpoint string
+	NodeID   string
+	HostName string
+}
+
+// Logger writes structured JSON logs correlated with trace_id and span_id to stdout,
+// an optional 0644 file, and an optional OTLP/HTTP JSON /v1/logs sink.
 type Logger struct {
 	mu      sync.Mutex
 	service string
 	file    *os.File
+
+	otlpEndpoint string
+	otlpClient   *http.Client
+	otlpAttrs    []otlpJSONAttr
+	otlpCh       chan otlpJSONLogRecord
+	otlpWG       sync.WaitGroup
+}
+
+type otlpJSONAttr struct {
+	Key   string          `json:"key"`
+	Value otlpJSONAnyVal  `json:"value"`
+}
+
+type otlpJSONAnyVal struct {
+	StringValue string `json:"stringValue"`
+}
+
+type otlpJSONLogRecord struct {
+	TimeUnixNano string         `json:"timeUnixNano"`
+	SeverityText string         `json:"severityText"`
+	Body         otlpJSONAnyVal `json:"body"`
+	TraceID      string         `json:"traceId,omitempty"`
+	SpanID       string         `json:"spanId,omitempty"`
+}
+
+type otlpJSONLogsRequest struct {
+	ResourceLogs []otlpJSONResourceLogs `json:"resourceLogs"`
+}
+
+type otlpJSONResourceLogs struct {
+	Resource  otlpJSONResource    `json:"resource"`
+	ScopeLogs []otlpJSONScopeLogs `json:"scopeLogs"`
+}
+
+type otlpJSONResource struct {
+	Attributes []otlpJSONAttr `json:"attributes"`
+}
+
+type otlpJSONScopeLogs struct {
+	Scope      otlpJSONScope       `json:"scope"`
+	LogRecords []otlpJSONLogRecord `json:"logRecords"`
+}
+
+type otlpJSONScope struct {
+	Name string `json:"name"`
 }
 
 // NewLogger opens logPath with 0644 permissions (so non-root agent users in adm can tail it).
+// When EDGE_OTLP_LOGS_ENABLED=true, logs are also shipped asynchronously to <OTEL_EXPORTER_OTLP_ENDPOINT>/v1/logs.
 func NewLogger(service, logPath string) (*Logger, error) {
+	var otlpCfg *OTLPLogConfig
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("EDGE_OTLP_LOGS_ENABLED")), "true") {
+		endpoint := strings.TrimSpace(os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
+		if endpoint == "" {
+			endpoint = "http://127.0.0.1:4318"
+		}
+		otlpCfg = &OTLPLogConfig{
+			Endpoint: endpoint,
+			NodeID:   strings.TrimSpace(os.Getenv("EDGE_NODE_ID")),
+			HostName: strings.TrimSpace(os.Getenv("EDGE_HOST_NAME")),
+		}
+	}
+	return NewLoggerWithOTLP(service, logPath, otlpCfg)
+}
+
+// NewLoggerWithOTLP constructs a Logger with explicit optional OTLP/HTTP JSON log export.
+func NewLoggerWithOTLP(service, logPath string, otlp *OTLPLogConfig) (*Logger, error) {
 	var f *os.File
 	if strings.TrimSpace(logPath) != "" {
 		if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
@@ -76,22 +161,112 @@ func NewLogger(service, logPath string) (*Logger, error) {
 		}
 		f = opened
 	}
-	return &Logger{service: service, file: f}, nil
+	l := &Logger{service: service, file: f}
+	if otlp != nil && strings.TrimSpace(otlp.Endpoint) != "" {
+		trimmed := strings.TrimRight(strings.TrimSpace(otlp.Endpoint), "/")
+		if !strings.HasSuffix(trimmed, "/v1/logs") {
+			trimmed += "/v1/logs"
+		}
+		attrs := []otlpJSONAttr{
+			{Key: "service.name", Value: otlpJSONAnyVal{StringValue: service}},
+		}
+		if nodeID := strings.TrimSpace(otlp.NodeID); nodeID != "" {
+			attrs = append(attrs, otlpJSONAttr{Key: "node_id", Value: otlpJSONAnyVal{StringValue: nodeID}})
+		}
+		if hostName := strings.TrimSpace(otlp.HostName); hostName != "" {
+			attrs = append(attrs, otlpJSONAttr{Key: "host.name", Value: otlpJSONAnyVal{StringValue: hostName}})
+		}
+		l.otlpEndpoint = trimmed
+		l.otlpClient = &http.Client{Timeout: 5 * time.Second}
+		l.otlpAttrs = attrs
+		l.otlpCh = make(chan otlpJSONLogRecord, 256)
+		l.otlpWG.Add(1)
+		go l.runOTLPLogShipper()
+	}
+	return l, nil
 }
 
-// Close closes the underlying log file if open.
+func (l *Logger) runOTLPLogShipper() {
+	defer l.otlpWG.Done()
+	defer l.otlpClient.CloseIdleConnections()
+
+	const maxBatch = 32
+	ticker := time.NewTicker(1 * time.Second)
+	defer ticker.Stop()
+
+	batch := make([]otlpJSONLogRecord, 0, maxBatch)
+	flush := func() {
+		if len(batch) == 0 {
+			return
+		}
+		payload := otlpJSONLogsRequest{
+			ResourceLogs: []otlpJSONResourceLogs{{
+				Resource: otlpJSONResource{Attributes: l.otlpAttrs},
+				ScopeLogs: []otlpJSONScopeLogs{{
+					Scope:      otlpJSONScope{Name: "edge-probe"},
+					LogRecords: batch,
+				}},
+			}},
+		}
+		body, err := json.Marshal(payload)
+		batch = batch[:0]
+		if err != nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.otlpEndpoint, bytes.NewReader(body))
+		if err != nil {
+			return
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := l.otlpClient.Do(req)
+		if err != nil {
+			return
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		resp.Body.Close()
+	}
+
+	for {
+		select {
+		case rec, ok := <-l.otlpCh:
+			if !ok {
+				flush()
+				return
+			}
+			batch = append(batch, rec)
+			if len(batch) >= maxBatch {
+				flush()
+			}
+		case <-ticker.C:
+			flush()
+		}
+	}
+}
+
+// Close drains any buffered OTLP logs and closes the underlying log file if open.
 func (l *Logger) Close() error {
-	if l == nil || l.file == nil {
+	if l == nil {
+		return nil
+	}
+	if l.otlpCh != nil {
+		close(l.otlpCh)
+		l.otlpWG.Wait()
+	}
+	if l.file == nil {
 		return nil
 	}
 	return l.file.Close()
 }
 
-// Log writes one JSON line (and optional stack trace lines when stack != "") to stdout and log file.
+// Log writes one JSON line (and optional stack trace lines when stack != "") to stdout,
+// optional log file, and optional OTLP/HTTP JSON log exporter.
 func (l *Logger) Log(ctx context.Context, level, msg, stack string, extra map[string]any) {
+	now := time.Now().UTC()
 	sc := trace.SpanContextFromContext(ctx)
 	entry := map[string]any{
-		"ts":      time.Now().UTC().Format(time.RFC3339Nano),
+		"ts":      now.Format(time.RFC3339Nano),
 		"level":   level,
 		"service": l.service,
 		"msg":     msg,
@@ -117,10 +292,26 @@ func (l *Logger) Log(ctx context.Context, level, msg, stack string, extra map[st
 		}
 	}
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	_, _ = os.Stdout.Write(out.Bytes())
 	if l.file != nil {
 		_, _ = l.file.Write(out.Bytes())
+	}
+	l.mu.Unlock()
+
+	if l.otlpCh != nil {
+		rec := otlpJSONLogRecord{
+			TimeUnixNano: fmt.Sprintf("%d", now.UnixNano()),
+			SeverityText: strings.ToUpper(level),
+			Body:         otlpJSONAnyVal{StringValue: string(line)},
+		}
+		if sc.IsValid() {
+			rec.TraceID = sc.TraceID().String()
+			rec.SpanID = sc.SpanID().String()
+		}
+		select {
+		case l.otlpCh <- rec:
+		default:
+		}
 	}
 }
 

@@ -32,7 +32,10 @@ func main() {
 	defer stop()
 
 	otlpEndpoint := envOr("OTEL_EXPORTER_OTLP_ENDPOINT", "http://host.docker.internal:4318")
-	logPath := envOr("EDGE_LOG_FILE", "/var/log/arimms-demo/worker.log")
+	logPath := "/var/log/arimms-demo/worker.log"
+	if v, ok := os.LookupEnv("EDGE_LOG_FILE"); ok {
+		logPath = v
+	}
 	listenAddr := envOr("EDGE_LISTEN_ADDR", ":8081")
 	cpuWorkMS := parseIntOr(os.Getenv("EDGE_WORKER_CPU_WORK_MS"), 0)
 	sandboxDir := os.Getenv("EDGE_SANDBOX_DIR")

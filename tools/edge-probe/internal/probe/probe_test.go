@@ -88,3 +88,91 @@ func TestLoggerWritesCorrelatedJSONAndStack(t *testing.T) {
 		t.Fatalf("unexpected correlated log entry: %+v", obj)
 	}
 }
+
+func TestBuildResourceIncludesNodeAndHostAttributes(t *testing.T) {
+	t.Setenv("EDGE_NODE_ID", "11000000-0000-4000-8000-000000000001")
+	t.Setenv("EDGE_HOST_NAME", "srv-api-prod-01")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "deployment.environment=demo")
+
+	res, err := buildResource(context.Background(), "edge-worker")
+	if err != nil {
+		t.Fatalf("buildResource: %v", err)
+	}
+	got := make(map[string]string)
+	for _, kv := range res.Attributes() {
+		got[string(kv.Key)] = kv.Value.AsString()
+	}
+	if got["service.name"] != "edge-worker" {
+		t.Fatalf("service.name=%q, want edge-worker", got["service.name"])
+	}
+	if got["node_id"] != "11000000-0000-4000-8000-000000000001" {
+		t.Fatalf("node_id=%q", got["node_id"])
+	}
+	if got["host.name"] != "srv-api-prod-01" {
+		t.Fatalf("host.name=%q", got["host.name"])
+	}
+	if got["deployment.environment"] != "demo" {
+		t.Fatalf("deployment.environment=%q", got["deployment.environment"])
+	}
+}
+
+func TestLoggerExportsOTLPJSONLogs(t *testing.T) {
+	var gotPath, gotCT string
+	var gotBody []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotCT = r.Header.Get("Content-Type")
+		gotBody, _ = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	logger, err := NewLoggerWithOTLP("edge-worker", "", &OTLPLogConfig{
+		Endpoint: srv.URL,
+		NodeID:   "11000000-0000-4000-8000-000000000001",
+		HostName: "srv-api-prod-01",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tid, _ := trace.TraceIDFromHex("0102030405060708090a0b0c0d0e0f10")
+	sid, _ := trace.SpanIDFromHex("0102030405060708")
+	ctx := trace.ContextWithSpanContext(context.Background(), trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID:    tid,
+		SpanID:     sid,
+		TraceFlags: trace.FlagsSampled,
+	}))
+	logger.Log(ctx, "error", "quota wal write: no space left on device", "", map[string]any{"status": 500})
+	if err := logger.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if gotPath != "/v1/logs" {
+		t.Fatalf("path=%q, want /v1/logs", gotPath)
+	}
+	if gotCT != "application/json" {
+		t.Fatalf("Content-Type=%q, want application/json", gotCT)
+	}
+	var payload otlpJSONLogsRequest
+	if err := json.Unmarshal(gotBody, &payload); err != nil {
+		t.Fatalf("unmarshal otlp logs json: %v", err)
+	}
+	if len(payload.ResourceLogs) != 1 || len(payload.ResourceLogs[0].ScopeLogs) != 1 || len(payload.ResourceLogs[0].ScopeLogs[0].LogRecords) != 1 {
+		t.Fatalf("unexpected payload shape: %+v", payload)
+	}
+	attrs := make(map[string]string)
+	for _, a := range payload.ResourceLogs[0].Resource.Attributes {
+		attrs[a.Key] = a.Value.StringValue
+	}
+	if attrs["service.name"] != "edge-worker" || attrs["node_id"] != "11000000-0000-4000-8000-000000000001" || attrs["host.name"] != "srv-api-prod-01" {
+		t.Fatalf("unexpected resource attrs: %+v", attrs)
+	}
+	rec := payload.ResourceLogs[0].ScopeLogs[0].LogRecords[0]
+	if rec.SeverityText != "ERROR" || rec.TraceID != tid.String() || rec.SpanID != sid.String() {
+		t.Fatalf("unexpected log record: %+v", rec)
+	}
+	if !strings.Contains(rec.Body.StringValue, "no space left on device") {
+		t.Fatalf("unexpected log body: %q", rec.Body.StringValue)
+	}
+}

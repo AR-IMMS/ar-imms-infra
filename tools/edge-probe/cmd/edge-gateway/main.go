@@ -30,7 +30,10 @@ func main() {
 	otlpEndpoint := envOr("OTEL_EXPORTER_OTLP_ENDPOINT", "http://host.docker.internal:4318")
 	workerURL := envOr("EDGE_WORKER_URL", "http://edge-worker:8081/work")
 	workerPingURL := envOr("EDGE_WORKER_PING_URL", pool.DeriveWorkerPingURL(workerURL))
-	logPath := envOr("EDGE_LOG_FILE", "/var/log/arimms-demo/gateway.log")
+	logPath := "/var/log/arimms-demo/gateway.log"
+	if v, ok := os.LookupEnv("EDGE_LOG_FILE"); ok {
+		logPath = v
+	}
 	listenAddr := envOr("EDGE_LISTEN_ADDR", ":8080")
 
 	poolSize := parseIntOr(os.Getenv("EDGE_WORKER_POOL_SIZE"), 0)
