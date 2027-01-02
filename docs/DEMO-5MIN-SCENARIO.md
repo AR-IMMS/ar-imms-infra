@@ -5,7 +5,8 @@ Kịch bản này dùng **lỗi thật** (không bắn webhook JSON giả) thôn
 ## Chuẩn bị trước buổi demo (~30 giây)
 
 1. Đảm bảo local Docker stack (`ar-imms`) đang chạy (`core-backend`, `sre-agent`, `grafana`, `prometheus`, `loki`, `tempo`, `otel-gateway`, `nats`, `qdrant`).
-2. Khởi động cụm mini-chaos demo và đồng bộ rule cảnh báo nhanh (`15s`):
+   > **Lưu ý quan trọng:** `core-backend` local **bắt buộc** chạy kèm `-f deploy/compose.bootstrap.yaml` để bật `RESTATE_HOST_ENABLED=true` (lắng nghe cổng `9080` cho Restate). Nếu thiếu file này, workflow tự động (`IncidentInvestigationWorkflow`, `MaintenanceWindowWorkflow`) sẽ kẹt ở trạng thái `REQUESTED`.
+2. Khởi động cụm mini-chaos demo, gắn `labels.node_id` + QR mapping cho `srv-api-prod-01` và đồng bộ rule cảnh báo nhanh (`20s`):
 
 ```powershell
 cd d:\Code\Projects\ar-imms\ar-imms-infra
@@ -33,7 +34,7 @@ Các cổng local (không đụng `sre-agent:18090`):
 .\scripts\demo.ps1 start-disk
 ```
 
-- Đợi **30–45 giây** (chu kỳ eval `15s`, `for: 15s`).
+- Đợi **30–45 giây** (chu kỳ eval `30s`, `for: 20s`).
 - Mở **Grafana** → **Alerting** hoặc **Explore (Loki)**:
   - Query Loki: `{service_name="edge-worker"} |= "no space left"` — cho thấy log lỗi `ENOSPC` thật kèm `host_name="srv-api-prod-01"` và `trace_id`.
 - Chạy `.\scripts\demo.ps1 status` hoặc mở **`/incidents`**:
@@ -62,10 +63,11 @@ Các cổng local (không đụng `sre-agent:18090`):
 ### 3:30 – 4:45 | Bảo trì tại chỗ (AR / Web)
 **Lời dẫn:** *"Kỹ sư hiện trường đi xuống đúng rack, quét QR thiết bị để xác nhận không thao tác nhầm server."*
 
-- Quét QR xác minh đúng `srv-api-prod-01`.
-- Chuyển trạng thái thiết bị sang `MAINTENANCE` (khóa an toàn).
+- Chuyển trạng thái thiết bị sang `MAINTENANCE` (khóa an toàn) bằng `POST /api/v1/maintenance-activities/:id/start`.
+- **Quét QR xác minh đúng `srv-api-prod-01`** bằng `POST /api/v1/maintenance-activities/:id/qr-verifications` (dùng mã QR lấy từ `GET /api/v1/asset-topology/assets/11000000-0000-4000-8000-000000000001/qr` hoặc in ra lúc chạy `demo.ps1 up`).
+  > **Lưu ý thứ tự API:** `qr-verifications` chỉ chấp nhận khi activity đã ở trạng thái `IN_PROGRESS` (sau khi gọi `start`; nếu gọi khi còn `PLANNED` sẽ trả `409 Conflict`).
 - Tick hoàn tất từng bước trong checklist, đính kèm ảnh/bằng chứng nghiệm thu.
-- Mở khóa thiết bị về `ACTIVE`.
+- Hoàn tất activity (`complete`, `RESOLVED_CONFIRMED`) → hệ thống tự mở khóa thiết bị về `ACTIVE`.
 
 ### 4:45 – 6:00 | Khắc phục thật, Auto-Resolve & Vòng lặp tri thức (Knowledge Flywheel)
 **Lời dẫn:** *"Giải phóng dung lượng thật để hệ thống tự phục hồi, sau đó dạy AI nhớ lại ca xử lý này cho những lần sau."*
