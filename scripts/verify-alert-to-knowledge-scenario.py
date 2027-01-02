@@ -357,7 +357,7 @@ def main() -> int:
         assert pts, f"case:{inc_id} missing from Qdrant incident_cases"
         pl = pts[0]["payload"]
         assert pl.get("verified_by_engineer") is True
-        assert pl.get("domain") in {"thermal_power", "storage"}, f"Unexpected inferred domain: {pl.get('domain')}"
+        assert pl.get("domain") == "storage", f"Expected inferred domain 'storage', got: {pl.get('domain')}"
         assert "NvmeIoLatencyHigh" in str(pl.get("symptoms_summary") or "") or asset_name in str(pl.get("symptoms_summary") or "")
         print(f"PASS [7/9] Qdrant indexed case:{inc_id} domain={pl.get('domain')} asset_types={pl.get('asset_types')}")
 
