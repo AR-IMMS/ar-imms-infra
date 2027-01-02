@@ -237,6 +237,53 @@ groups:
                     params: [10]
               refId: C
 
+      - uid: arimms_storage_disk_enospc
+        title: Storage Disk Space Exhausted (ENOSPC)
+        condition: C
+        for: 20s
+        noDataState: OK
+        execErrState: OK
+        labels:
+          signal_class: log
+          severity: critical
+        annotations:
+          summary: "Storage disk space exhausted (ENOSPC) on {{ $labels.host_name }} ({{ $labels.service_name }})"
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 60
+              to: 0
+            datasourceUid: loki
+            model:
+              expr: 'sum by (node_id, service_name, host_name) (count_over_time({service_name=~".+", host_name=~".+"} |~ "(?i)(no space left on device|enospc|read-only file system)" [45s]))'
+              queryType: instant
+              refId: A
+          - refId: B
+            relativeTimeRange:
+              from: 60
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+              refId: B
+          - refId: C
+            relativeTimeRange:
+              from: 60
+              to: 0
+            datasourceUid: __expr__
+            model:
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [2]
+              refId: C
+
       - uid: arimms_node_heartbeat_absent
         title: Node Telemetry Heartbeat Absent
         condition: C

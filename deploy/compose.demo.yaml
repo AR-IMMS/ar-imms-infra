@@ -1,0 +1,113 @@
+# Demo mini-chaos overlay composed with compose.yaml + compose.local.yaml.
+# Reuses tools/edge-probe + toxiproxy on the local observability network
+# without colliding with sre-agent (18090) or requiring host /var/log mounts.
+services:
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    restart: unless-stopped
+    mem_limit: 32m
+    command: ["-host=0.0.0.0", "-port=8474", "-config=/etc/toxiproxy/toxiproxy.json"]
+    volumes:
+      - ../tools/edge-probe/toxiproxy.json:/etc/toxiproxy/toxiproxy.json:ro
+    ports:
+      - "127.0.0.1:${DEMO_TOXIPROXY_PORT:-18474}:8474"
+    depends_on:
+      edge-worker:
+        condition: service_healthy
+    networks: [observability]
+
+  edge-worker:
+    image: ar-imms-local/edge-probe:demo
+    build:
+      context: ../tools/edge-probe
+      dockerfile: Dockerfile
+    command: ["/usr/local/bin/edge-worker"]
+    restart: unless-stopped
+    mem_limit: 96m
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-gateway:4318
+      EDGE_OTLP_LOGS_ENABLED: "true"
+      EDGE_NODE_ID: ${DEMO_NODE_ID:-}
+      EDGE_HOST_NAME: ${DEMO_HOST_NAME:-srv-api-prod-01}
+      EDGE_LOG_FILE: ""
+      EDGE_LISTEN_ADDR: ":8081"
+      ENABLE_CHAOS_HOOKS: "true"
+      EDGE_CHAOS_ADDR: ":9091"
+      EDGE_WORKER_CPU_WORK_MS: "5"
+      EDGE_SANDBOX_DIR: /sandbox
+      EDGE_QUOTA_DIR: /sandbox/quota
+    ports:
+      - "127.0.0.1:${DEMO_CHAOS_PORT:-19091}:9091"
+    volumes:
+      - edge-chaos-sandbox:/sandbox
+    tmpfs:
+      - /sandbox/quota:rw,size=8m,mode=1777
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/healthz"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+    networks: [observability]
+
+  edge-gateway:
+    image: ar-imms-local/edge-probe:demo
+    build:
+      context: ../tools/edge-probe
+      dockerfile: Dockerfile
+    command: ["/usr/local/bin/edge-gateway"]
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-gateway:4318
+      EDGE_OTLP_LOGS_ENABLED: "true"
+      EDGE_NODE_ID: ${DEMO_NODE_ID:-}
+      EDGE_HOST_NAME: ${DEMO_HOST_NAME:-srv-api-prod-01}
+      EDGE_LOG_FILE: ""
+      EDGE_LISTEN_ADDR: ":8080"
+      EDGE_WORKER_URL: http://toxiproxy:18081/work
+      EDGE_WORKER_PING_URL: http://toxiproxy:18081/ping
+      EDGE_WORKER_POOL_SIZE: "4"
+      EDGE_WORKER_POOL_ACQUIRE_TIMEOUT: 250ms
+      EDGE_WORKER_TIMEOUT: 3s
+      EDGE_WORKER_RETRIES: "2"
+    ports:
+      - "127.0.0.1:${DEMO_GATEWAY_PORT:-18085}:8080"
+    depends_on:
+      edge-worker:
+        condition: service_healthy
+      toxiproxy:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+    networks: [observability]
+
+  edge-loadgen:
+    image: ar-imms-local/edge-probe:demo
+    build:
+      context: ../tools/edge-probe
+      dockerfile: Dockerfile
+    command: ["/usr/local/bin/edge-loadgen"]
+    restart: unless-stopped
+    mem_limit: 32m
+    environment:
+      EDGE_GATEWAY_URL: http://edge-gateway:8080/api/order
+      EDGE_LOADGEN_CONTROL_ADDR: ":8090"
+      INTERVAL: ${DEMO_BASELINE_INTERVAL:-500ms}
+      FAIL_RATE: ${DEMO_BASELINE_FAIL_RATE:-0.0}
+    ports:
+      - "127.0.0.1:${DEMO_LOADGEN_PORT:-18095}:8090"
+    depends_on:
+      edge-gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8090/healthz"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+    networks: [observability]
+
+volumes:
+  edge-chaos-sandbox: {}
