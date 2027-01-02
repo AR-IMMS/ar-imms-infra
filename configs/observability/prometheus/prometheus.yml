@@ -8,3 +8,7 @@ scrape_configs:
   - job_name: otel-gateway-internal
     static_configs:
       - targets: [otel-gateway:8888]
+  - job_name: sre-agent
+    metrics_path: /metrics
+    static_configs:
+      - targets: [sre-agent:8090]
