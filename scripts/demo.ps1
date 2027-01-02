@@ -78,6 +78,43 @@ function Resolve-DemoAsset {
     return $target
 }
 
+function Ensure-DemoAssetMetadata {
+    param([string]$Token, [object]$Asset)
+    $headers = @{ Authorization = "Bearer $Token" }
+    $assetId = [string]$Asset.id
+
+    $qrCode = ''
+    try {
+        $qrResp = Invoke-RestMethod -Method Get -Uri "$CoreUrl/api/v1/asset-topology/assets/$assetId/qr" -Headers $headers -TimeoutSec 10
+        $qrData = if ($qrResp.data) { $qrResp.data } else { $qrResp }
+        $qrCode = [string]($qrData.qr_code ?? $qrData.qr_value ?? $qrData.code ?? '')
+    } catch {
+        $status = $null
+        if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+        if ($status -eq 404) {
+            try {
+                $qrResp = Invoke-RestMethod -Method Post -Uri "$CoreUrl/api/v1/asset-topology/assets/$assetId/qr" -Headers $headers -ContentType 'application/json' -Body '{}' -TimeoutSec 10
+                $qrData = if ($qrResp.data) { $qrResp.data } else { $qrResp }
+                $qrCode = [string]($qrData.qr_code ?? $qrData.qr_value ?? $qrData.code ?? '')
+                Write-Host "[QR] Assigned opaque QR mapping for $($Asset.name)"
+            } catch {
+                Write-Warning "[QR] Could not assign QR mapping for $assetId`: $($_.Exception.Message)"
+            }
+        }
+    }
+
+    try {
+        $js = "const r = db.asset_topology_assets.updateOne({ id: '$assetId', 'labels.node_id': { `$exists: false } }, { `$set: { 'labels.node_id': '$assetId' } }); print(r.modifiedCount);"
+        $mod = & docker exec ar-imms-mongodb-1 mongosh --quiet "mongodb://127.0.0.1:27017/ar_imms_core" --eval $js 2>$null
+        if ($mod -and $mod.Trim() -eq '1') {
+            Write-Host "[Asset] Set labels.node_id=$assetId on $($Asset.name)"
+        }
+    } catch {
+        Write-Warning "[Asset] Could not ensure labels.node_id via mongosh: $($_.Exception.Message)"
+    }
+    return $qrCode
+}
+
 function Get-GrafanaHeaders {
     $token = Read-EnvValue -Path $EnvFile -Key 'GRAFANA_API_TOKEN'
     if ($token) {
@@ -298,6 +335,7 @@ switch ($Action) {
         $env:DEMO_NODE_ID = [string]$asset.id
         $env:DEMO_HOST_NAME = [string]$asset.name
         Write-Host "[Asset] Linking demo workload to ACTIVE asset: $($asset.name) ($($asset.id))"
+        $qrCode = Ensure-DemoAssetMetadata -Token $token -Asset $asset
 
         Invoke-DemoCompose @('up', '-d', '--build', 'toxiproxy', 'edge-worker', 'edge-gateway', 'edge-loadgen')
         Wait-HttpOk -Name 'edge-worker chaos' -Url "$ChaosUrl/healthz"
@@ -310,6 +348,7 @@ switch ($Action) {
         Write-Host ""
         Write-Host "Demo stack is ready!"
         Write-Host "  Target asset : $($asset.name) (node_id=$($asset.id))"
+        if ($qrCode) { Write-Host "  Asset QR     : $qrCode" }
         Write-Host "  Core API     : $CoreUrl"
         Write-Host "  Grafana      : $GrafanaUrl"
         Write-Host "  Gateway      : $GatewayUrl"
